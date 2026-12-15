@@ -41,7 +41,7 @@ async function fetchProfileById(userId: string): Promise<Profile | null> {
   if (!supabase) return null;
   const { data, error } = await supabase
     .from('profiles')
-    .select('*, department:departments(*)')
+    .select('*, department:departments!profiles_department_id_fkey(*)')
     .eq('id', userId)
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -768,7 +768,7 @@ export async function fetchRecap(month: string, departmentId?: string): Promise<
         .gte('attendance_date', start)
         .lte('attendance_date', end)
         .order('attendance_date', { ascending: false }),
-      supabase.from('profiles').select('*, department:departments(name)')
+      supabase.from('profiles').select('*, department:departments!profiles_department_id_fkey(name)')
     ]);
     const err = attRes.error || profRes.error;
     if (err) throw new Error(err.message);
@@ -840,7 +840,7 @@ export async function fetchTeamToday(profile: Profile): Promise<TeamMemberStatus
     const deptId = profile.role === 'kabag' ? await getKabagDepartmentId(profile) : null;
     let profQuery = supabase
       .from('profiles')
-      .select('id, full_name, department_id, position, role, is_active, department:departments(name)')
+      .select('id, full_name, department_id, position, role, is_active, department:departments!profiles_department_id_fkey(name)')
       .eq('is_active', true)
       .order('full_name');
     if (deptId) profQuery = profQuery.eq('department_id', deptId);
@@ -885,7 +885,7 @@ export async function listEmployees(): Promise<Profile[]> {
   if (isSupabaseEnabled && supabase) {
     const { data, error } = await supabase
       .from('profiles')
-      .select('*, department:departments(*)')
+      .select('*, department:departments!profiles_department_id_fkey(*)')
       .order('full_name');
     if (error) throw new Error(error.message);
     return (data as Profile[]) ?? [];
