@@ -89,12 +89,12 @@ jobs:
           echo "Ukuran file keystore: $(stat -c%s "$KEYSTORE") byte"
 
           # PKCS12 memakai password yang sama untuk keystore dan private key.
-          if ! LIST=$(keytool -list -keystore "$KEYSTORE" -storepass "$ANDROID_KEYSTORE_PASSWORD" 2>&1); then
+          if ! LIST=$(keytool -list -v -keystore "$KEYSTORE" -storepass "$ANDROID_KEYSTORE_PASSWORD" 2>&1); then
             echo "$LIST"
             echo "::error::Gagal membuka keystore. Periksa ANDROID_KEYSTORE_BASE64 dan ANDROID_KEYSTORE_PASSWORD. Password harus sama dengan yang dipakai saat membuat keystore."
             exit 1
           fi
-          if ! echo "$LIST" | grep -q "Alias name: $ANDROID_KEY_ALIAS"; then
+          if ! echo "$LIST" | grep -qF "Alias name: $ANDROID_KEY_ALIAS"; then
             echo "$LIST"
             echo "::error::Alias '$ANDROID_KEY_ALIAS' tidak ada di keystore. Periksa secret ANDROID_KEY_ALIAS."
             exit 1
