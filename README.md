@@ -221,7 +221,8 @@ Buka repo GitHub -> **Settings -> Secrets and variables -> Actions -> New reposi
 - `ANDROID_KEYSTORE_BASE64` = seluruh isi file `keystore/release.p12.b64`
 - `ANDROID_KEYSTORE_PASSWORD` = password yang Anda pakai di skrip
 - `ANDROID_KEY_ALIAS` = alias, contoh `presensi`
-- `ANDROID_KEY_PASSWORD` = password yang sama
+
+Secret `ANDROID_KEY_PASSWORD` tidak diperlukan lagi. Keystore PKCS12 memakai password yang sama untuk keystore dan kunci.
 
 Jika memakai Supabase, isi juga `VITE_SUPABASE_URL` dan `VITE_SUPABASE_PUBLISHABLE_KEY`.
 

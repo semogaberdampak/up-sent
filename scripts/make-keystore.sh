@@ -47,7 +47,6 @@ echo
 echo "Tambahkan di GitHub -> Settings -> Secrets and variables -> Actions:"
 echo "  ANDROID_KEY_ALIAS=$ALIAS"
 echo "  ANDROID_KEYSTORE_PASSWORD=<password yang Anda isi>"
-echo "  ANDROID_KEY_PASSWORD=<password yang Anda isi>"
 echo "  ANDROID_KEYSTORE_BASE64=<isi lengkap file $OUT.b64>"
 echo
 echo "Simpan file $OUT dan password di tempat aman. Jangan commit ke Git."
