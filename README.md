@@ -247,6 +247,29 @@ Jika memakai Supabase, isi juga `VITE_SUPABASE_URL` dan `VITE_SUPABASE_PUBLISHAB
 
 Workflow ini memakai Node 22, JDK 17, dan Android SDK di GitHub runner.
 APK release ditandatangani dengan `apksigner` lalu diverifikasi sebelum diunggah.
+Setelah itu workflow menerbitkan GitHub Release dengan tag `v<versi>` dan file APK.
+
+## Versioning dan Auto Update
+
+Versi aplikasi ada di satu tempat: `src/lib/appVersion.ts` (`APP_VERSION`).
+Format: `x.x.x(huruf)`, dimulai dari `0.0.1a`.
+
+- Perubahan kecil: naikkan huruf, contoh `0.0.1a` -> `0.0.1b`.
+- Perubahan besar: naikkan digit kedua, reset digit ketiga dan huruf, contoh `0.0.1a` -> `0.1.0a`.
+
+Saat build APK, workflow membaca `APP_VERSION` untuk `versionName` dan `versionCode` Android.
+Workflow juga membuat GitHub Release `v<versi>` dan mengunggah APK ke sana.
+
+**Auto update APK:**
+- Setiap kali aplikasi Android dibuka, aplikasi mengecek GitHub Release terbaru.
+- Jika ada versi lebih baru, unduhan APK langsung dibuka otomatis lewat browser.
+- Pengguna cukup membuka file APK lalu memilih **Install**.
+- Tidak perlu tombol update manual.
+- Cek ini berjalan di luar mode demo web dan butuh koneksi internet. Jika offline, aplikasi tetap jalan normal.
+- Repo harus publik dan release harus publik agar bisa dicek tanpa login.
+- Repo default: `semogaberdampak/up-sent`. Bisa diganti lewat `VITE_UPDATE_REPO=owner/nama-repo` di `.env`.
+
+Catatan: karena APK ditandatangani dengan keystore yang sama, pembaruan bisa dipasang di atas versi lama tanpa menghapus data.
 
 ## 4. Catatan Teknis
 

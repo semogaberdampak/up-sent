@@ -3,6 +3,9 @@ name: Build Android APK (Release)
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -38,6 +41,25 @@ jobs:
         run: |
           npx cap add android
           npx cap sync android
+
+      - name: Set Android version
+        run: |
+          set -euo pipefail
+          read VERSION VERSION_CODE <<< "$(node -e '
+            const fs = require("fs");
+            const source = fs.readFileSync("src/lib/appVersion.ts", "utf8");
+            const match = source.match(/APP_VERSION\s*=\s*[\x27"]([^\x27"]+)/);
+            if (!match) { console.error("APP_VERSION tidak ditemukan"); process.exit(1); }
+            const version = match[1];
+            const p = /^(\d+)\.(\d+)\.(\d+)([a-z]*)$/i.exec(version);
+            if (!p) { console.error("Format versi salah: " + version); process.exit(1); }
+            const letter = p[4] ? p[4].toLowerCase().charCodeAt(0) - 97 + 1 : 0;
+            const code = (Number(p[1]) * 10000 + Number(p[2]) * 100 + Number(p[3])) * 100 + letter;
+            console.log(version, code);
+          ')"
+          echo "Versi aplikasi: $VERSION (versionCode $VERSION_CODE)"
+          sed -i -E "s/versionCode [0-9]+/versionCode $VERSION_CODE/; s/versionName \"[^\"]*\"/versionName \"$VERSION\"/" android/app/build.gradle
+          grep -nE 'versionCode|versionName' android/app/build.gradle
 
       - name: Build release APK
         working-directory: android
@@ -103,3 +125,19 @@ jobs:
           name: app-release-apk
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+      - name: Publish GitHub Release (auto update)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('fs').readFileSync('src/lib/appVersion.ts','utf8').match(/APP_VERSION\\s*=\\s*'([^']+)'/)[1]")
+          TAG="v$VERSION"
+          APK="presensi-$VERSION.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$APK"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+            gh release edit "$TAG" --latest
+          else
+            gh release create "$TAG" "$APK" --title "Presensi $VERSION" --notes "Rilis versi $VERSION." --latest
+          fi

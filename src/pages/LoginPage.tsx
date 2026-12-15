@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { KeyRound, LogIn, ShieldCheck, Smartphone } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { DEMO_MODE, listDemoAccounts } from '@/lib/api';
+import { APP_VERSION } from '@/lib/appVersion';
 import type { Profile } from '@/types';
 import { InlineSpinner } from '@/components/ui/Spinner';
 
@@ -152,7 +153,7 @@ export default function LoginPage() {
         </div>
 
         <p className="mt-4 text-center text-xs text-slate-500">
-          Versi 1.0.0 • PWA siap build APK Android
+          Versi {APP_VERSION} • PWA siap build APK Android
         </p>
       </div>
     </div>

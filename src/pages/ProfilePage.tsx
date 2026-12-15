@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { CalendarDays, LogOut, RefreshCw, UserRound } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { DEMO_MODE } from '@/lib/api';
+import { APP_VERSION } from '@/lib/appVersion';
 import { InlineSpinner } from '@/components/ui/Spinner';
 
 const ROLE_LABEL = { employee: 'Karyawan', kabag: 'Kepala Bagian (KABAG)', hrd: 'HRD / Admin' } as const;
@@ -66,11 +67,15 @@ export default function ProfilePage() {
           <span className="text-sm text-slate-600">Jabatan</span>
           <span className="text-sm font-semibold text-slate-900">{profile.position || '-'}</span>
         </div>
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <span className="flex items-center gap-2 text-sm text-slate-600">
             <CalendarDays className="h-4 w-4" /> Sisa kuota cuti tahunan
           </span>
           <span className="text-sm font-semibold text-brand-700">{profile.leave_quota} hari</span>
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-sm text-slate-600">Versi aplikasi</span>
+          <span className="text-sm font-semibold text-slate-900">{APP_VERSION}</span>
         </div>
       </div>
 
