@@ -1,0 +1,356 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Camera,
+  CheckCircle2,
+  LogIn,
+  LogOut,
+  MapPin,
+  Navigation,
+  RefreshCw
+} from 'lucide-react';
+import type { Attendance, OfficeLocation, Profile, Shift } from '@/types';
+import { formatDistance, haversineDistanceMeters } from '@/lib/haversine';
+import { getCurrentPosition, type GpsFix } from '@/lib/geolocation';
+import { submitAttendance, DEMO_MODE } from '@/lib/api';
+import { calcLateMinutes, calcEarlyLeaveMinutes } from '@/lib/attendance';
+import { InlineSpinner } from '@/components/ui/Spinner';
+
+interface Props {
+  profile: Profile;
+  office: OfficeLocation | null;
+  shift: Shift | null;
+  attendance: Attendance | null;
+  onUpdated: (att: Attendance) => void;
+}
+
+type GpsState = 'searching' | 'ok' | 'outside' | 'error' | 'mock';
+
+function formatClock(d: Date): string {
+  return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).replace(/\./g, ':');
+}
+
+export function AbsenPanel({ profile, office, shift, attendance, onUpdated }: Props) {
+  const [now, setNow] = useState(new Date());
+  const [locating, setLocating] = useState(false);
+  const [fix, setFix] = useState<GpsFix | null>(null);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+  const [includeSelfie, setIncludeSelfie] = useState(false);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const locate = useCallback(async () => {
+    setLocating(true);
+    setGpsError(null);
+    setSuccessMsg(null);
+    try {
+      const f = await getCurrentPosition();
+      setFix(f);
+    } catch (err) {
+      setFix(null);
+      setGpsError(err instanceof Error ? err.message : 'Gagal mendapatkan lokasi.');
+    } finally {
+      setLocating(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void locate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [office?.id]);
+
+  const distance = useMemo(() => {
+    if (!office || !fix) return null;
+    return haversineDistanceMeters(fix.latitude, fix.longitude, office.latitude, office.longitude);
+  }, [office, fix]);
+
+  const gpsState: GpsState = locating
+    ? 'searching'
+    : gpsError || !fix
+      ? 'error'
+      : fix.isMock
+        ? 'mock'
+        : distance != null && office && distance <= office.radius_meters
+          ? 'ok'
+          : 'outside';
+
+  const outsideAllowed = gpsState === 'outside' && Boolean(office?.allow_outside);
+
+  const mode: 'check_in' | 'check_out' | 'done' = !attendance?.check_in_at
+    ? 'check_in'
+    : !attendance.check_out_at
+      ? 'check_out'
+      : 'done';
+
+  const gpsMeta: Record<GpsState, { label: string; dot: string; pill: string }> = {
+    searching: { label: 'Mencari GPS...', dot: 'bg-amber-500 animate-pulse', pill: 'bg-amber-50 text-amber-800 border-amber-200' },
+    ok: { label: 'Dalam radius kantor', dot: 'bg-emerald-500', pill: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+    outside: { label: 'Di luar radius kantor', dot: 'bg-red-500', pill: 'bg-red-50 text-red-800 border-red-200' },
+    error: { label: 'GPS tidak tersedia', dot: 'bg-amber-500', pill: 'bg-amber-50 text-amber-800 border-amber-200' },
+    mock: { label: 'Lokasi palsu terdeteksi', dot: 'bg-red-500', pill: 'bg-red-50 text-red-800 border-red-200' }
+  };
+  const meta = gpsMeta[gpsState];
+
+  const lowAccuracy = Boolean(fix && fix.accuracy > 100);
+
+  const canSubmit =
+    Boolean(office && shift && fix) &&
+    !locating &&
+    !submitting &&
+    mode !== 'done' &&
+    gpsState !== 'error' &&
+    gpsState !== 'mock' &&
+    (gpsState !== 'outside' || outsideAllowed);
+
+  const buttonLabel = (() => {
+    if (submitting) return 'Memproses...';
+    if (!office) return 'Lokasi kantor belum diatur';
+    if (!shift) return 'Shift belum diatur';
+    if (locating) return 'Mencari GPS...';
+    if (mode === 'done') return 'Presensi Selesai';
+    if (mode === 'check_in') return outsideAllowed ? 'Presensi Dinas Luar' : 'Presensi Masuk';
+    return outsideAllowed ? 'Pulang (Dinas Luar)' : 'Presensi Pulang';
+  })();
+
+  const buttonClass = (() => {
+    if (!canSubmit) return 'bg-slate-300 text-slate-500';
+    if (outsideAllowed) return 'bg-sky-600 text-white';
+    if (mode === 'check_in') return 'bg-brand-700 text-white';
+    return 'bg-slate-900 text-white';
+  })();
+
+  const handleSubmit = async () => {
+    if (!canSubmit || !office || !shift || !fix || distance == null) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    setSuccessMsg(null);
+    try {
+      const updated = await submitAttendance({
+        profile,
+        mode,
+        fix,
+        distance,
+        office,
+        shift,
+        photo: includeSelfie ? photoFile : null
+      });
+      onUpdated(updated);
+      setSuccessMsg(
+        mode === 'check_in'
+          ? `Presensi masuk berhasil. Status: ${updated.status === 'terlambat' ? `Terlambat ${updated.late_minutes} menit` : updated.status === 'dinas_luar' ? 'Dinas Luar' : 'Hadir Tepat Waktu'}.`
+          : `Presensi pulang berhasil disimpan.${updated.early_leave_minutes > 0 ? ` Pulang cepat ${updated.early_leave_minutes} menit.` : ''}`
+      );
+      setPhotoFile(null);
+      setIncludeSelfie(false);
+      if (photoInputRef.current) photoInputRef.current.value = '';
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Gagal menyimpan presensi.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const useDemoLocation = () => {
+    if (!office) return;
+    setGpsError(null);
+    setFix({
+      latitude: office.latitude,
+      longitude: office.longitude,
+      accuracy: 10,
+      timestamp: Date.now(),
+      isMock: false
+    });
+  };
+
+  // ringkasan keterlambatan / pulang cepat bila tombol ditekan sekarang
+  const previewLate = shift ? calcLateMinutes(now, shift) : 0;
+  const previewEarly = shift ? calcEarlyLeaveMinutes(now, shift) : 0;
+
+  return (
+    <section className="card">
+      <div className="mb-3 flex items-center justify-between">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Waktu sekarang</p>
+          <p className="text-3xl font-bold tabular-nums text-slate-900">{formatClock(now)}</p>
+          <p className="text-xs text-slate-500">
+            {now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+          </p>
+        </div>
+        {office && (
+          <div className="max-w-[45%] text-right">
+            <p className="flex items-center justify-end gap-1 text-xs font-semibold text-slate-700">
+              <MapPin className="h-3.5 w-3.5 text-brand-700" /> {office.name}
+            </p>
+            <p className="text-[11px] text-slate-500">Radius {office.radius_meters} m</p>
+            {shift && (
+              <p className="text-[11px] text-slate-500">
+                Shift {shift.start_time.slice(0, 5)}–{shift.end_time.slice(0, 5)}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Indikator GPS real-time */}
+      <div className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 ${meta.pill}`}>
+        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${meta.dot}`} />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">{meta.label}</p>
+          {gpsState === 'ok' || gpsState === 'outside' ? (
+            <p className="text-xs opacity-80">
+              Jarak: {formatDistance(distance)} • Akurasi ±{Math.round(fix?.accuracy ?? 0)} m
+            </p>
+          ) : gpsState === 'error' ? (
+            <p className="text-xs opacity-80">{gpsError}</p>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          onClick={() => void locate()}
+          disabled={locating}
+          className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg bg-white/60 transition-all duration-150 active:scale-95 disabled:opacity-50"
+          aria-label="Perbarui lokasi GPS"
+          title="Perbarui lokasi"
+        >
+          {locating ? <InlineSpinner /> : <RefreshCw className="h-4 w-4" />}
+        </button>
+      </div>
+
+      {lowAccuracy && gpsState !== 'error' && (
+        <p className="mt-2 flex items-start gap-1.5 text-xs text-amber-700">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          Akurasi GPS rendah (±{Math.round(fix?.accuracy ?? 0)} m). Coba di area terbuka untuk hasil lebih akurat.
+        </p>
+      )}
+
+      {gpsState === 'outside' && !office?.allow_outside && (
+        <p className="mt-2 flex items-start gap-1.5 text-xs text-red-700">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          Anda berada {formatDistance(distance)} dari kantor. Mendekat ke lokasi kantor untuk presensi.
+        </p>
+      )}
+
+      {outsideAllowed && (
+        <p className="mt-2 flex items-start gap-1.5 text-xs text-sky-700">
+          <Navigation className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          Presensi di luar radius akan ditandai sebagai <strong>Dinas Luar</strong>.
+        </p>
+      )}
+
+      {fix?.isMock && (
+        <p className="mt-2 flex items-start gap-1.5 text-xs text-red-700">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          Aplikasi mendeteksi kemungkinan lokasi palsu (mock location). Matikan aplikasi pemalsu lokasi.
+        </p>
+      )}
+
+      {/* Tombol absen utama */}
+      <div className="flex flex-col items-center gap-3 py-5">
+        <button
+          type="button"
+          onClick={() => void handleSubmit()}
+          disabled={!canSubmit}
+          className={`flex h-44 w-44 flex-col items-center justify-center gap-2 rounded-full text-center shadow-lg transition-all duration-150 active:scale-95 disabled:cursor-not-allowed disabled:shadow-none disabled:active:scale-100 ${buttonClass}`}
+        >
+          {submitting ? (
+            <InlineSpinner className="h-9 w-9" />
+          ) : mode === 'check_in' && canSubmit ? (
+            <LogIn className="h-9 w-9" />
+          ) : mode === 'check_out' && canSubmit ? (
+            <LogOut className="h-9 w-9" />
+          ) : (
+            <CheckCircle2 className="h-9 w-9" />
+          )}
+          <span className="px-4 text-base font-bold leading-tight">{buttonLabel}</span>
+          {canSubmit && mode === 'check_in' && gpsState === 'ok' && previewLate > 0 && (
+            <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-medium">
+              Terlambat ±{previewLate} menit
+            </span>
+          )}
+          {canSubmit && mode === 'check_out' && gpsState === 'ok' && previewEarly > 0 && (
+            <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-medium">
+              Pulang cepat ±{previewEarly} menit
+            </span>
+          )}
+        </button>
+
+        {DEMO_MODE && office && (
+          <button
+            type="button"
+            onClick={useDemoLocation}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-brand-700 underline-offset-2 transition-all duration-150 hover:underline active:scale-95"
+          >
+            <Navigation className="h-3.5 w-3.5" /> Pakai lokasi demo (dalam radius)
+          </button>
+        )}
+      </div>
+
+      {/* Opsional selfie */}
+      {mode !== 'done' && (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <label className="flex min-h-[40px] cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
+            <input
+              type="checkbox"
+              checked={includeSelfie}
+              onChange={(e) => setIncludeSelfie(e.target.checked)}
+              className="h-4 w-4 accent-brand-700"
+            />
+            <Camera className="h-4 w-4" />
+            Lampirkan selfie (opsional)
+          </label>
+          {includeSelfie && (
+            <div className="mt-2">
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/*"
+                capture="user"
+                onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)}
+                className="block w-full text-sm text-slate-600 file:mr-3 file:min-h-[44px] file:rounded-lg file:border-0 file:bg-brand-100 file:px-3 file:text-sm file:font-semibold file:text-brand-800"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                Foto dikompres otomatis (maks. lebar 480px, kualitas 0.6) sebelum diunggah.
+                {photoFile ? ` Dipilih: ${photoFile.name}` : ' Belum ada foto.'}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {submitError && <p className="error-text">{submitError}</p>}
+      {successMsg && (
+        <p className="mt-3 flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+          {successMsg}
+        </p>
+      )}
+
+      {attendance?.check_in_at && (
+        <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 text-sm">
+          <div>
+            <p className="text-xs text-slate-500">Masuk</p>
+            <p className="font-semibold text-slate-900">
+              {new Date(attendance.check_in_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':')}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">Pulang</p>
+            <p className="font-semibold text-slate-900">
+              {attendance.check_out_at
+                ? new Date(attendance.check_out_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':')
+                : '--:--'}
+            </p>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

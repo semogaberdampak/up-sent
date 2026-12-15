@@ -1,0 +1,52 @@
+Bertindaklah sebagai Senior Full-Stack & Mobile-Web Developer. Buatkan arsitektur lengkap, skema database, dan kode aplikasi **Sistem Presensi & Manajemen Kehadiran Karyawan berbasis Web / PWA** yang siap di-compile menjadi **APK Android (menggunakan Capacitor)**.
+
+### 1. Spesifikasi Teknis & Tech Stack (Wajib Ringan & Cepat)
+- **Frontend:** React + Vite + TypeScript + Tailwind CSS.
+- **UI & Animasi (Optimasi HP Spek Rendah):** Jangan gunakan library animasi berat (hindari Framer Motion yang membebani RAM/CPU low-end). Gunakan pure CSS transitions (`transition-all duration-150 active:scale-95`), Skeleton Loader ringan, dan ikon SVG ringan (`lucide-react`). Desain wajib *Mobile-First* (tampilan menyerupai aplikasi native Android dengan *Bottom Navigation Bar*).
+- **PWA & Android Build Ready:** Sertakan konfigurasi `vite-plugin-pwa` (manifest, service worker untuk caching aset statis agar instan saat dibuka) dan struktur yang kompatibel dengan `@capacitor/core` serta `@capacitor/geolocation` untuk build langsung ke APK.
+- **Backend & Database:** Supabase (PostgreSQL + Supabase Auth + Supabase Storage + Row Level Security / RLS).
+
+### 2. Arsitektur Role & Hierarki Pengguna
+Buat sistem berbasis Role-Based Access Control (RBAC) dengan alur persetujuan (approval) berjenjang:
+1. **Karyawan (Staff):** Melakukan presensi harian, mengajukan cuti/izin/lembur, melihat riwayat & rekap pribadi.
+2. **Kepala Bagian / Supervisor (KABAG):** Semua fitur karyawan + menyetujui/menolak pengajuan cuti/izin/lembur khusus anggota divisinya + memantau kehadiran tim secara real-time.
+3. **HRD / Admin:** Akses penuh. Manajemen master data karyawan, pengaturan titik koordinat kantor (Geofencing) & radius toleransi, pengaturan jam kerja/shift, persetujuan final (override), rekapitulasi absensi bulanan, dan export laporan (CSV/Excel).
+
+### 3. Fitur Utama & Logika Bisnis
+1. **Presensi Berbasis Geolocation (Geo-Fetching & Geofencing):**
+   - Ambil koordinat GPS perangkat secara akurat menggunakan Geolocation API (dengan fallback handling jika GPS mati/izin ditolak).
+   - Hitung jarak otomatis menggunakan **Rumus Haversine** antara lokasi user dan koordinat kantor yang diset HRD.
+   - Validasi radius (misal: maksimal 50–100 meter dari titik kantor). Jika di luar radius, blokir tombol absen atau tandai sebagai *"Luar Jangkauan / Dinas Luar"* (sesuai pengaturan).
+   - Deteksi dasar *Mock Location* / akurasi GPS rendah (`coords.accuracy`).
+   - Status otomatis: **Hadir Tepat Waktu**, **Terlambat** (hitung menit keterlambatan otomatis berdasarkan jadwal shift), dan **Pulang Cepat**.
+   - Opsional: Selfie cepat terkompresi otomatis di sisi client (Canvas resize maksimal lebar 480px, format WebP/JPEG kualitas 0.6) sebelum diunggah ke Supabase Storage agar hemat kuota & cepat di HP spek rendah.
+
+2. **Modul Pengajuan Lengkap (Cuti, Izin, Lembur, & Koreksi):**
+   - **Cuti:** Cuti Tahunan (potong kuota otomatis jika disetujui), Cuti Sakit (wajib lampirkan foto surat dokter terkompresi), Cuti Melahirkan/Khusus.
+   - **Izin:** Izin Terlambat, Izin Pulang Awal, Izin Keperluan Pribadi (setengah hari/full day).
+   - **Lembur (Overtime):** Input tanggal, jam mulai, jam selesai, estimasi durasi otomatis, dan keterangan pekerjaan.
+   - **Fitur Tambahan Penting:**
+     - **Koreksi Presensi (Attendance Correction):** Fitur bagi karyawan untuk mengajukan perbaikan jika lupa absen masuk/pulang atau kendala sinyal/GPS, dengan lampiran bukti & approval KABAG/HRD.
+     - **Pengumuman / Info HRD (Broadcast):** Banner pengumuman singkat di halaman beranda karyawan (misal: info libur nasional atau kebijakan baru).
+     - **Kalender Kerja & Hari Libur Nasional:** Penanda tanggal merah agar tidak dihitung sebagai mangkir (Alpha).
+
+3. **Alur Approval Berjenjang:**
+   - Pengajuan dari **Karyawan** masuk ke status `Pending_Kabag` -> Disetujui **KABAG** berubah menjadi `Pending_HRD` (atau langsung `Approved` sesuai konfigurasi) -> **HRD** memberikan validasi akhir (`Approved` / `Rejected` beserta alasan penolakan).
+
+### 4. Desain UI/UX (Mobile Optimized & Tombol Interaktif)
+- Gunakan skema warna bersih, kontras tinggi (mudah dibaca di luar ruangan saat absen), dan ukuran tombol besar (*thumb-friendly*, minimal tinggi `48px`).
+- **Tombol Absen Utama:** Tombol interaktif besar di tengah layar dengan efek *tactile feedback* (`active:scale-95`), indikator status GPS real-time (hijau = dalam radius, merah = di luar radius, kuning = mencari GPS), dan jam digital berjalan.
+- **Optimasi Input Form:** Gunakan input native mobile (`type="date"`, `type="time"`), auto-focus, dan validasi instan sebelum submit agar tidak perlu bolak-balik request ke server.
+
+### 5. Output yang Saya Minta dari Anda
+Tolong kerjakan secara bertahap dan terstruktur:
+1. **Skema Database SQL (Supabase):** Buat perintah SQL lengkap untuk membuat tabel (`profiles`, `departments`, `shifts`, `office_locations`, `attendances`, `leave_requests`, `overtime_requests`, `attendance_corrections`, `holidays`, `announcements`) beserta relasi, trigger otomatis (misal potong kuota cuti), dan kebijakan **RLS (Row Level Security)**.
+2. **Struktur Folder Proyek:** Susunan direktori yang rapi dan modular.
+3. **Kode Inti Frontend:**
+   - Utilitas perhitungan jarak GPS (Haversine) & kompresi gambar client-side.
+   - Halaman Utama (Dashboard Karyawan dengan tombol absen interaktif & indikator GPS).
+   - Halaman Form Pengajuan (Cuti, Izin, Lembur, Koreksi) dengan transisi tab yang mulus.
+   - Halaman Approval untuk KABAG & Rekapitulasi untuk HRD.
+4. **Panduan Singkat Build APK:** Langkah perintah CLI untuk mengubah proyek Vite PWA ini menjadi file `.apk` menggunakan Capacitor.
+
+Mulai dengan **Tahap 1 (Skema Database SQL Supabase)** dan **Tahap 2 (Struktur Proyek & Utilitas GPS/Kompresi)** terlebih dahulu secara lengkap dan siap dijalankan.
