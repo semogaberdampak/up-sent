@@ -62,6 +62,8 @@ function seedDb(): DemoDb {
       email: 'budi@demo.local',
       role: 'employee',
       department_id: deptUmum.id,
+      placement_type: 'pusat',
+      office_location_id: 'office-pusat',
       position: 'Staf Administrasi',
       phone: '0812-0000-0001',
       leave_quota: 12,
@@ -73,6 +75,8 @@ function seedDb(): DemoDb {
       email: 'siti@demo.local',
       role: 'kabag',
       department_id: deptUmum.id,
+      placement_type: 'pusat',
+      office_location_id: 'office-pusat',
       position: 'Kepala Bagian Umum',
       phone: '0812-0000-0002',
       leave_quota: 12,
@@ -84,6 +88,8 @@ function seedDb(): DemoDb {
       email: 'andi@demo.local',
       role: 'hrd',
       department_id: deptUmum.id,
+      placement_type: 'pusat',
+      office_location_id: 'office-pusat',
       position: 'HRD Manager',
       phone: '0812-0000-0003',
       leave_quota: 12,
@@ -95,6 +101,8 @@ function seedDb(): DemoDb {
       email: 'rina@demo.local',
       role: 'employee',
       department_id: deptKeu.id,
+      placement_type: 'cabang',
+      office_location_id: 'office-cabang-bandung',
       position: 'Staf Keuangan',
       phone: '0812-0000-0004',
       leave_quota: 12,
@@ -110,8 +118,29 @@ function seedDb(): DemoDb {
     {
       id: 'office-pusat',
       name: 'Kantor Pusat',
+      category: 'pusat',
       latitude: -6.2,
       longitude: 106.816666,
+      radius_meters: 150,
+      allow_outside: false,
+      is_active: true
+    },
+    {
+      id: 'office-cabang-bandung',
+      name: 'Cabang Bandung',
+      category: 'cabang',
+      latitude: -6.917464,
+      longitude: 107.619123,
+      radius_meters: 150,
+      allow_outside: false,
+      is_active: true
+    },
+    {
+      id: 'office-cabang-surabaya',
+      name: 'Cabang Surabaya',
+      category: 'cabang',
+      latitude: -7.257472,
+      longitude: 112.75209,
       radius_meters: 150,
       allow_outside: false,
       is_active: true
@@ -249,10 +278,37 @@ function seedDb(): DemoDb {
   };
 }
 
+function normalizeDb(db: DemoDb): DemoDb {
+  let changed = false;
+  if (!Array.isArray(db.officeLocations)) db.officeLocations = [];
+  db.officeLocations = db.officeLocations.map((o) => {
+    if (o.category) return o;
+    changed = true;
+    return { ...o, category: /pusat/i.test(o.name) ? 'pusat' : 'cabang' };
+  });
+  if (!Array.isArray(db.profiles)) db.profiles = [];
+  db.profiles = db.profiles.map((p) => {
+    const placement_type = p.placement_type ?? 'pusat';
+    if (!p.placement_type) changed = true;
+    let office_location_id = p.office_location_id ?? null;
+    if (!office_location_id) {
+      office_location_id =
+        db.officeLocations.find((o) => o.category === placement_type && o.is_active)?.id ??
+        db.officeLocations[0]?.id ??
+        null;
+      changed = true;
+    }
+    if (placement_type === p.placement_type && office_location_id === p.office_location_id) return p;
+    return { ...p, placement_type, office_location_id };
+  });
+  if (changed) saveDb(db);
+  return db;
+}
+
 export function loadDb(): DemoDb {
   try {
     const raw = localStorage.getItem(DB_KEY);
-    if (raw) return JSON.parse(raw) as DemoDb;
+    if (raw) return normalizeDb(JSON.parse(raw) as DemoDb);
   } catch {
     // abaikan, buat ulang
   }

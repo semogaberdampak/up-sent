@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Crosshair, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { OfficeLocation } from '@/types';
-import { deleteOfficeLocation, listOfficeLocations, saveOfficeLocation, type OfficeInput } from '@/lib/api';
+import { deleteOfficeLocation, listEmployees, listOfficeLocations, saveOfficeLocation, type OfficeInput } from '@/lib/api';
 import { getCurrentPosition } from '@/lib/geolocation';
 import { InlineSpinner } from '@/components/ui/Spinner';
 
 const EMPTY: OfficeInput = {
   name: '',
+  category: 'cabang',
   latitude: 0,
   longitude: 0,
   radius_meters: 100,
@@ -16,6 +17,7 @@ const EMPTY: OfficeInput = {
 
 export function LocationSection() {
   const [list, setList] = useState<OfficeLocation[]>([]);
+  const [employeeCounts, setEmployeeCounts] = useState<Record<string, number>>({});
   const [form, setForm] = useState<OfficeInput>(EMPTY);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -26,7 +28,13 @@ export function LocationSection() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      setList(await listOfficeLocations());
+      const [offices, employees] = await Promise.all([listOfficeLocations(), listEmployees()]);
+      setList(offices);
+      const counts: Record<string, number> = {};
+      employees.forEach((e) => {
+        if (e.office_location_id) counts[e.office_location_id] = (counts[e.office_location_id] ?? 0) + 1;
+      });
+      setEmployeeCounts(counts);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memuat lokasi.');
     } finally {
@@ -87,11 +95,26 @@ export function LocationSection() {
     <div className="space-y-4">
       <form onSubmit={handleSubmit} className="card space-y-3">
         <h2 className="text-sm font-bold text-slate-900">
-          {form.id ? 'Edit Lokasi Kantor' : 'Tambah Lokasi Kantor'}
+          {form.id ? 'Edit Lokasi / Cabang' : 'Tambah Lokasi / Cabang'}
         </h2>
+        <p className="text-xs text-slate-500">
+          Kategori Pusat dan Cabang di sini dipakai sebagai pilihan penempatan karyawan.
+        </p>
         <div>
-          <label className="label" htmlFor="loc-name">Nama lokasi</label>
-          <input id="loc-name" className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Kantor Pusat" />
+          <label className="label" htmlFor="loc-name">Nama lokasi / cabang</label>
+          <input id="loc-name" className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Cabang Bandung" />
+        </div>
+        <div>
+          <label className="label" htmlFor="loc-category">Kategori</label>
+          <select
+            id="loc-category"
+            className="input"
+            value={form.category}
+            onChange={(e) => setForm({ ...form, category: e.target.value as OfficeLocation['category'] })}
+          >
+            <option value="pusat">Kantor Pusat</option>
+            <option value="cabang">Cabang</option>
+          </select>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -179,10 +202,14 @@ export function LocationSection() {
                     <MapPin className="h-4 w-4 text-brand-700" /> {loc.name}
                   </p>
                   <p className="mt-1 text-xs text-slate-600">
-                    {loc.latitude}, {loc.longitude} • radius {loc.radius_meters} m
+                    <span className="font-semibold text-brand-700">
+                      {loc.category === 'pusat' ? 'Pusat' : 'Cabang'}
+                    </span>{' '}
+                    • {loc.latitude}, {loc.longitude} • radius {loc.radius_meters} m
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-500">
-                    {loc.is_active ? 'Aktif' : 'Nonaktif'} • {loc.allow_outside ? 'Dinas luar diizinkan' : 'Blokir di luar radius'}
+                    {loc.is_active ? 'Aktif' : 'Nonaktif'} • {loc.allow_outside ? 'Dinas luar diizinkan' : 'Blokir di luar radius'} •{' '}
+                    {employeeCounts[loc.id] ?? 0} karyawan
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-1">

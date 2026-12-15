@@ -51,6 +51,7 @@ create table if not exists public.shifts (
 create table if not exists public.office_locations (
   id uuid primary key default gen_random_uuid(),
   name text not null,
+  category text not null default 'pusat' check (category in ('pusat', 'cabang')),
   latitude double precision not null,
   longitude double precision not null,
   radius_meters integer not null default 100 check (radius_meters > 0),
@@ -65,6 +66,8 @@ create table if not exists public.profiles (
   email text,
   role public.user_role not null default 'employee',
   department_id uuid references public.departments(id) on delete set null,
+  placement_type text not null default 'pusat' check (placement_type in ('pusat', 'cabang')),
+  office_location_id uuid references public.office_locations(id) on delete set null,
   position text,
   phone text,
   photo_url text,
@@ -192,6 +195,7 @@ create index if not exists idx_leave_employee on public.leave_requests (employee
 create index if not exists idx_overtime_employee on public.overtime_requests (employee_id, created_at desc);
 create index if not exists idx_corrections_employee on public.attendance_corrections (employee_id, created_at desc);
 create index if not exists idx_profiles_department on public.profiles (department_id);
+create index if not exists idx_profiles_office_location on public.profiles (office_location_id);
 
 -- ---------- HELPER FUNCTIONS (SECURITY DEFINER) ----------
 create or replace function public.set_updated_at()
@@ -598,8 +602,8 @@ insert into public.shifts (name, start_time, end_time, late_tolerance_minutes, i
 select 'Shift Reguler', '08:00', '17:00', 15, true
 where not exists (select 1 from public.shifts);
 
-insert into public.office_locations (name, latitude, longitude, radius_meters, allow_outside)
-select 'Kantor Pusat', -6.200000, 106.816666, 100, false
+insert into public.office_locations (name, category, latitude, longitude, radius_meters, allow_outside)
+select 'Kantor Pusat', 'pusat', -6.200000, 106.816666, 100, false
 where not exists (select 1 from public.office_locations);
 
 insert into public.holidays (holiday_date, name) values

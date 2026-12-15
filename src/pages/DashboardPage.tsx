@@ -78,7 +78,9 @@ export default function DashboardPage() {
           </p>
           <h1 className="text-xl font-bold text-slate-900">{profile.full_name}</h1>
           <p className="text-xs text-slate-500">
-            {profile.department?.name || '-'} • {profile.position || 'Karyawan'}
+            {profile.department?.name || '-'} • {profile.position || 'Karyawan'} •{' '}
+            {profile.placement_type === 'cabang' ? 'Cabang' : 'Pusat'}
+            {profile.office_location?.name ? ` - ${profile.office_location.name}` : ''}
           </p>
         </div>
         <div className="rounded-xl bg-brand-100 px-3 py-2 text-right">

@@ -34,14 +34,31 @@ export const DEMO_MODE = !isSupabaseEnabled;
 
 function withDepartment(profile: Profile, db: DemoDb): Profile {
   const department = db.departments.find((d) => d.id === profile.department_id) ?? null;
-  return { ...profile, department };
+  const office_location = db.officeLocations.find((o) => o.id === profile.office_location_id) ?? null;
+  return {
+    ...profile,
+    placement_type: profile.placement_type ?? 'pusat',
+    office_location_id: profile.office_location_id ?? null,
+    department,
+    office_location
+  };
+}
+
+function pickOfficeForProfile(profile: Profile, offices: OfficeLocation[]): OfficeLocation | null {
+  const active = offices.filter((o) => o.is_active);
+  return (
+    active.find((o) => o.id === profile.office_location_id) ??
+    active.find((o) => o.category === (profile.placement_type ?? 'pusat')) ??
+    active[0] ??
+    null
+  );
 }
 
 async function fetchProfileById(userId: string): Promise<Profile | null> {
   if (!supabase) return null;
   const { data, error } = await supabase
     .from('profiles')
-    .select('*, department:departments!profiles_department_id_fkey(*)')
+    .select('*, department:departments!profiles_department_id_fkey(*), office_location:office_locations!profiles_office_location_id_fkey(*)')
     .eq('id', userId)
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -104,7 +121,7 @@ export async function fetchHomeData(profile: Profile): Promise<HomeData> {
 
   if (isSupabaseEnabled && supabase) {
     const [officeRes, shiftRes, todayRes, annRes, holRes, attRes] = await Promise.all([
-      supabase.from('office_locations').select('*').eq('is_active', true).order('created_at').limit(1).maybeSingle(),
+      supabase.from('office_locations').select('*').eq('is_active', true).order('created_at'),
       supabase.from('shifts').select('*').order('is_default', { ascending: false }).limit(1).maybeSingle(),
       supabase.from('attendances').select('*').eq('employee_id', profile.id).eq('attendance_date', today).maybeSingle(),
       supabase
@@ -127,7 +144,7 @@ export async function fetchHomeData(profile: Profile): Promise<HomeData> {
     if (firstError) throw new Error(firstError.message);
 
     return {
-      office: (officeRes.data as OfficeLocation | null) ?? null,
+      office: pickOfficeForProfile(profile, (officeRes.data as OfficeLocation[]) ?? []),
       shift: (shiftRes.data as Shift | null) ?? null,
       todayAttendance: (todayRes.data as Attendance | null) ?? null,
       announcements: (annRes.data as Announcement[]) ?? [],
@@ -138,7 +155,7 @@ export async function fetchHomeData(profile: Profile): Promise<HomeData> {
 
   const db = loadDb();
   return {
-    office: db.officeLocations.find((o) => o.is_active) ?? null,
+    office: pickOfficeForProfile(profile, db.officeLocations),
     shift: db.shifts.find((s) => s.is_default) ?? db.shifts[0] ?? null,
     todayAttendance: db.attendances.find((a) => a.employee_id === profile.id && a.attendance_date === today) ?? null,
     announcements: db.announcements
@@ -885,7 +902,7 @@ export async function listEmployees(): Promise<Profile[]> {
   if (isSupabaseEnabled && supabase) {
     const { data, error } = await supabase
       .from('profiles')
-      .select('*, department:departments!profiles_department_id_fkey(*)')
+      .select('*, department:departments!profiles_department_id_fkey(*), office_location:office_locations!profiles_office_location_id_fkey(*)')
       .order('full_name');
     if (error) throw new Error(error.message);
     return (data as Profile[]) ?? [];
@@ -897,13 +914,28 @@ export async function listEmployees(): Promise<Profile[]> {
 export interface EmployeeUpdate {
   role: Role;
   department_id: string | null;
+  placement_type: 'pusat' | 'cabang';
+  office_location_id: string | null;
   position: string;
   leave_quota: number;
   is_active: boolean;
 }
 
-export async function updateEmployee(id: string, input: EmployeeUpdate): Promise<void> {
+export interface EmployeeCreate extends EmployeeUpdate {
+  full_name: string;
+  email: string;
+  password?: string;
+}
+
+function validateEmployeePlacement(input: EmployeeUpdate): void {
   if (!(input.leave_quota >= 0)) throw new Error('Kuota cuti tidak boleh negatif.');
+  if (input.placement_type === 'cabang' && !input.office_location_id) {
+    throw new Error('Pilih cabang untuk karyawan dengan penempatan Cabang.');
+  }
+}
+
+export async function updateEmployee(id: string, input: EmployeeUpdate): Promise<void> {
+  validateEmployeePlacement(input);
   if (isSupabaseEnabled && supabase) {
     const { error } = await supabase.from('profiles').update(input).eq('id', id);
     if (error) throw new Error(error.message);
@@ -913,6 +945,56 @@ export async function updateEmployee(id: string, input: EmployeeUpdate): Promise
   const row = db.profiles.find((p) => p.id === id);
   if (!row) throw new Error('Karyawan tidak ditemukan.');
   Object.assign(row, input);
+  saveDb(db);
+}
+
+export async function createEmployee(input: EmployeeCreate): Promise<void> {
+  const full_name = input.full_name.trim();
+  const email = input.email.trim().toLowerCase();
+  if (!full_name) throw new Error('Nama karyawan wajib diisi.');
+  if (!email) throw new Error('Email wajib diisi.');
+  validateEmployeePlacement(input);
+
+  if (isSupabaseEnabled && supabase) {
+    if (!input.password || input.password.length < 6) {
+      throw new Error('Password minimal 6 karakter.');
+    }
+    const { data, error } = await supabase.functions.invoke('create-employee', {
+      body: {
+        full_name,
+        email,
+        password: input.password,
+        role: input.role,
+        department_id: input.department_id,
+        placement_type: input.placement_type,
+        office_location_id: input.office_location_id,
+        position: input.position.trim(),
+        leave_quota: input.leave_quota,
+        is_active: input.is_active
+      }
+    });
+    if (error) throw new Error(error.message || 'Gagal menambah karyawan.');
+    const result = data as { error?: string } | null;
+    if (result?.error) throw new Error(result.error);
+    return;
+  }
+
+  const db = loadDb();
+  if (db.profiles.some((p) => (p.email ?? '').toLowerCase() === email)) {
+    throw new Error('Email sudah dipakai karyawan lain.');
+  }
+  db.profiles.push({
+    id: newId('user'),
+    full_name,
+    email,
+    role: input.role,
+    department_id: input.department_id,
+    placement_type: input.placement_type,
+    office_location_id: input.office_location_id,
+    position: input.position.trim(),
+    leave_quota: input.leave_quota,
+    is_active: input.is_active
+  });
   saveDb(db);
 }
 
@@ -962,6 +1044,12 @@ export async function deleteOfficeLocation(id: string): Promise<void> {
   }
   const db = loadDb();
   db.officeLocations = db.officeLocations.filter((o) => o.id !== id);
+  const mainPusat = db.officeLocations.find((o) => o.category === 'pusat' && o.is_active) ?? null;
+  db.profiles = db.profiles.map((p) =>
+    p.office_location_id === id
+      ? { ...p, placement_type: 'pusat', office_location_id: mainPusat?.id ?? null }
+      : p
+  );
   saveDb(db);
 }
 

@@ -1,5 +1,7 @@
 export type Role = 'employee' | 'kabag' | 'hrd';
 
+export type PlacementType = 'pusat' | 'cabang';
+
 export type AttendanceStatus =
   | 'hadir_tepat_waktu'
   | 'terlambat'
@@ -33,11 +35,14 @@ export interface Profile {
   email?: string | null;
   role: Role;
   department_id?: string | null;
+  placement_type?: PlacementType;
+  office_location_id?: string | null;
   position?: string | null;
   phone?: string | null;
   leave_quota: number;
   is_active?: boolean;
   department?: Department | null;
+  office_location?: OfficeLocation | null;
 }
 
 export interface Shift {
@@ -52,6 +57,7 @@ export interface Shift {
 export interface OfficeLocation {
   id: string;
   name: string;
+  category: PlacementType;
   latitude: number;
   longitude: number;
   radius_meters: number;

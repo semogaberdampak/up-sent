@@ -56,6 +56,13 @@ export default function ProfilePage() {
           <span className="text-sm font-semibold text-slate-900">{profile.department?.name || '-'}</span>
         </div>
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <span className="text-sm text-slate-600">Penempatan</span>
+          <span className="text-right text-sm font-semibold text-slate-900">
+            {profile.placement_type === 'cabang' ? 'Cabang' : 'Pusat'}
+            {profile.office_location?.name ? ` - ${profile.office_location.name}` : ''}
+          </span>
+        </div>
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <span className="text-sm text-slate-600">Jabatan</span>
           <span className="text-sm font-semibold text-slate-900">{profile.position || '-'}</span>
         </div>

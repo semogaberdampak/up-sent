@@ -87,14 +87,24 @@ Siap dibungkus menjadi APK dengan Capacitor.
 3. Buka **Storage**, buat bucket bernama `attendance-proofs`.
    - Untuk kemudahan, buat bucket **public** (kode memakai `getPublicUrl`).
    - Jika bucket private, ganti `uploadProof` di `src/lib/api.ts` agar memakai signed URL.
-4. Buka **Authentication -> Users**, buat user (email + password).
+4. Buka **Authentication -> Users**, buat user HRD pertama (email + password).
    - Trigger `handle_new_user` otomatis membuat baris di `profiles`.
+   - Karyawan berikutnya bisa ditambah HRD dari menu **Karyawan -> Tambah Karyawan** setelah Edge Function `create-employee` dibagikan (lihat bawah).
 5. Atur role user di tabel `profiles`:
    - `employee`, `kabag`, atau `hrd`.
+   - Isi `placement_type` (`pusat` / `cabang`) dan `office_location_id` bila menambah lewat Dashboard.
 6. Untuk KABAG, isi `departments.kabag_id` dengan id profil KABAG.
    - Ini dipakai oleh fungsi RLS `current_kabag_department_id()`.
    - KABAG juga bisa diberi `profiles.department_id` yang sama.
-7. Buat file `.env` dari `.env.example`, lalu isi:
+7. **Database lama:** jalankan `supabase/migration_branch_placement.sql` di SQL Editor. Langkah ini menambah kolom kategori lokasi dan penempatan karyawan.
+8. **Edge Function tambah karyawan:**
+   ```bash
+   supabase secrets set SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxx SUPABASE_SECRET_KEY=sb_secret_xxxx
+   supabase functions deploy create-employee
+   ```
+   - `SUPABASE_SECRET_KEY` hanya untuk server Edge Function. Jangan taruh di `.env` frontend, repo, atau aplikasi.
+   - Jangan memakai legacy `anon` / `service_role` key.
+9. Buat file `.env` dari `.env.example`, lalu isi:
 
 ```
 VITE_SUPABASE_URL=https://xxxx.supabase.co
@@ -109,6 +119,8 @@ Jangan pakai legacy `anon` / `service_role` key. Aplikasi menolak key legacy dan
 - Karyawan hanya melihat data miliknya.
 - KABAG melihat data divisinya (profil, presensi, pengajuan).
 - HRD melihat semua data dan bisa mengelola master data.
+- HRD mengatur lokasi **Pusat** dan **Cabang** di menu **Lokasi**. Jenis lokasi ini menjadi pilihan penempatan karyawan.
+- Di menu **Karyawan**, HRD bisa menambah karyawan, memilih penempatan Pusat/Cabang, memilih cabang terkait, serta memfilter daftar menurut penempatan atau cabang.
 - Fungsi `review_request()` menjalankan approval dengan aman.
 - Trigger `apply_leave_approval()` memotong kuota cuti tahunan satu kali saat `approved`.
 - Trigger `apply_attendance_correction()` mengisi jam masuk/pulang setelah koreksi disetujui.
@@ -123,10 +135,10 @@ npm run dev
 Tanpa `.env`, aplikasi berjalan dalam **mode demo**.
 Pilih salah satu akun demo di halaman login:
 
-- Budi Santoso (Karyawan, divisi Umum)
-- Siti Aminah (KABAG, divisi Umum)
-- Andi Wijaya (HRD)
-- Rina Lestari (Karyawan, divisi Keuangan)
+- Budi Santoso (Karyawan, divisi Umum, Pusat)
+- Siti Aminah (KABAG, divisi Umum, Pusat)
+- Andi Wijaya (HRD, Pusat)
+- Rina Lestari (Karyawan, divisi Keuangan, Cabang Bandung)
 
 Di mode demo, tombol **"Pakai lokasi demo"** mengisi koordinat kantor agar absen bisa diuji dari mana saja.
 

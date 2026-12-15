@@ -92,6 +92,7 @@ export default function LoginPage() {
                       <span className="block text-xs text-slate-500">
                         {ROLE_LABEL[acc.role]}
                         {acc.department?.name ? ` • ${acc.department.name}` : ''}
+                        {acc.office_location?.name ? ` • ${acc.office_location.name}` : ''}
                       </span>
                     </span>
                     {loadingId === acc.id ? (
