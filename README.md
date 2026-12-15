@@ -99,10 +99,10 @@ Siap dibungkus menjadi APK dengan Capacitor.
 7. **Database lama:** jalankan `supabase/migration_branch_placement.sql` di SQL Editor. Langkah ini menambah kolom kategori lokasi dan penempatan karyawan.
 8. **Edge Function tambah karyawan:**
    ```bash
-   supabase secrets set SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxx SUPABASE_SECRET_KEY=sb_secret_xxxx
    supabase functions deploy create-employee
    ```
-   - `SUPABASE_SECRET_KEY` hanya untuk server Edge Function. Jangan taruh di `.env` frontend, repo, atau aplikasi.
+   - Key Supabase dibaca otomatis dari `SUPABASE_PUBLISHABLE_KEYS` dan `SUPABASE_SECRET_KEYS` yang disediakan Supabase Edge Functions, jadi tidak perlu `supabase secrets set` manual.
+   - Key hanya dipakai di server Edge Function. Jangan taruh di `.env` frontend, repo, atau aplikasi.
    - Jangan memakai legacy `anon` / `service_role` key.
 9. Buat file `.env` dari `.env.example`, lalu isi:
 

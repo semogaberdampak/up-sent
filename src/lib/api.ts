@@ -973,7 +973,27 @@ export async function createEmployee(input: EmployeeCreate): Promise<void> {
         is_active: input.is_active
       }
     });
-    if (error) throw new Error(error.message || 'Gagal menambah karyawan.');
+    if (error) {
+      let detail = '';
+      const context = (error as { context?: Response }).context;
+      if (context && typeof context.clone === 'function') {
+        try {
+          const text = await context.clone().text();
+          try {
+            const parsed = JSON.parse(text) as { error?: string; message?: string };
+            detail = parsed.error || parsed.message || text;
+          } catch {
+            detail = text;
+          }
+        } catch {
+          // abaikan, pakai pesan bawaan
+        }
+      }
+      if (!detail && /failed to send|fetch/i.test(error.message ?? '')) {
+        detail = 'Tidak dapat menghubungi server. Periksa koneksi internet.';
+      }
+      throw new Error(detail || error.message || 'Gagal menambah karyawan.');
+    }
     const result = data as { error?: string } | null;
     if (result?.error) throw new Error(result.error);
     return;

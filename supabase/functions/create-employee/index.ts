@@ -1,9 +1,10 @@
 // Supabase Edge Function: create-employee
 // Hanya HRD yang boleh membuat akun karyawan.
-// Secret yang dipakai hanya di server:
-//   SUPABASE_PUBLISHABLE_KEY = sb_publishable_...
-//   SUPABASE_SECRET_KEY      = sb_secret_... (JANGAN taruh di frontend)
-// SUPABASE_URL sudah tersedia otomatis di Supabase Edge Functions.
+// Key tersedia otomatis di Supabase Edge Functions (tanpa set secret manual):
+//   SUPABASE_PUBLISHABLE_KEYS = {"default":"sb_publishable_..."}
+//   SUPABASE_SECRET_KEYS      = {"default":"sb_secret_..."} (hanya di server)
+// Fallback ke SUPABASE_PUBLISHABLE_KEY / SUPABASE_SECRET_KEY bila diisi manual.
+// SUPABASE_URL sudah tersedia otomatis.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -11,6 +12,20 @@ const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type'
 };
+
+function readKey(jsonVar: string, singleVar: string): string | undefined {
+  const raw = Deno.env.get(jsonVar);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Record<string, string>;
+      const key = parsed['default'] ?? Object.values(parsed).find(Boolean);
+      if (key) return key;
+    } catch {
+      // abaikan format tidak valid, coba var tunggal
+    }
+  }
+  return Deno.env.get(singleVar) || undefined;
+}
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -25,10 +40,10 @@ Deno.serve(async (req) => {
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL');
-    const publishableKey = Deno.env.get('SUPABASE_PUBLISHABLE_KEY');
-    const secretKey = Deno.env.get('SUPABASE_SECRET_KEY');
+    const publishableKey = readKey('SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_PUBLISHABLE_KEY');
+    const secretKey = readKey('SUPABASE_SECRET_KEYS', 'SUPABASE_SECRET_KEY');
     if (!supabaseUrl || !publishableKey || !secretKey) {
-      return json({ error: 'Secret Edge Function belum lengkap: SUPABASE_PUBLISHABLE_KEY dan SUPABASE_SECRET_KEY wajib diisi.' }, 500);
+      return json({ error: 'Key Supabase untuk Edge Function tidak tersedia. Pastikan SUPABASE_PUBLISHABLE_KEYS dan SUPABASE_SECRET_KEYS ada di secrets proyek.' }, 500);
     }
 
     const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
