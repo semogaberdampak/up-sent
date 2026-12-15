@@ -145,7 +145,7 @@ PC ini tidak dipakai untuk build APK. Jalankan langkah ini di PC lain dengan And
 
 ### Syarat
 
-- Node.js 20+
+- Node.js 22+
 - Android Studio (Android SDK + JDK 17)
 - Android platform yang disarankan oleh Capacitor
 
@@ -206,7 +206,7 @@ Langkah:
 3. Tunggu selesai, lalu unduh artifact `app-debug-apk`.
 4. Extract untuk mendapatkan `app-debug.apk`.
 
-Workflow ini memakai Node 20, JDK 17, dan Android SDK di GitHub runner.
+Workflow ini memakai Node 22, JDK 17, dan Android SDK di GitHub runner.
 Jika memakai Supabase, isi repo secret `VITE_SUPABASE_URL` dan `VITE_SUPABASE_PUBLISHABLE_KEY`.
 
 ## 4. Catatan Teknis
