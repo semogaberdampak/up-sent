@@ -31,6 +31,16 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
       - name: Build web app
         run: npm run build
         env:
@@ -41,6 +51,20 @@ jobs:
         run: |
           npx cap add android
           npx cap sync android
+
+      - name: Configure Gradle mirror
+        run: |
+          # Use Google's mirror of Maven Central to avoid 429 rate limits.
+          find android -type f \( -name "*.gradle" -o -name "*.gradle.kts" \) -print0 | xargs -0 sed -i 's/mavenCentral()/maven { url "https:\/\/maven-central.storage-download.googleapis.com\/maven2\/" }/g'
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'EOF'
+          allprojects {
+            repositories {
+              maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
+            }
+          }
+          EOF
+          grep -R "mavenCentral\|storage-download" android --include="*.gradle" --include="*.gradle.kts" || true
 
       - name: Add Android permissions
         run: |
@@ -85,7 +109,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleRelease --no-daemon || (echo "Build failed, retrying in 60s..."; sleep 60; ./gradlew assembleRelease --no-daemon)
 
       - name: Sign release APK
         env:
