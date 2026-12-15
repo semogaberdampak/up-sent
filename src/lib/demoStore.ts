@@ -2,6 +2,7 @@ import type {
   Announcement,
   Attendance,
   AttendanceCorrection,
+  BranchOperatingHour,
   Department,
   Holiday,
   LeaveRequest,
@@ -17,6 +18,7 @@ export interface DemoDb {
   profiles: Profile[];
   shifts: Shift[];
   officeLocations: OfficeLocation[];
+  branchOperatingHours: BranchOperatingHour[];
   attendances: Attendance[];
   leaveRequests: LeaveRequest[];
   overtimeRequests: OvertimeRequest[];
@@ -147,6 +149,41 @@ function seedDb(): DemoDb {
     }
   ];
 
+  const branchOperatingHours: BranchOperatingHour[] = [
+    // Cabang Bandung: Senin-Jumat 08:00-17:00, Sabtu 08:00-13:00, Minggu libur
+    ...[0, 1, 2, 3, 4].map((d): BranchOperatingHour => ({
+      id: `hours-bandung-${d}`,
+      office_location_id: 'office-cabang-bandung',
+      day_of_week: d,
+      is_closed: false,
+      open_time: '08:00',
+      close_time: '17:00'
+    })),
+    { id: 'hours-bandung-5', office_location_id: 'office-cabang-bandung', day_of_week: 5, is_closed: false, open_time: '08:00', close_time: '13:00' },
+    { id: 'hours-bandung-6', office_location_id: 'office-cabang-bandung', day_of_week: 6, is_closed: true, open_time: null, close_time: null },
+    // Cabang Surabaya: Senin-Sabtu 09:00-18:00, Minggu libur
+    ...[0, 1, 2, 3, 4, 5].map((d): BranchOperatingHour => ({
+      id: `hours-surabaya-${d}`,
+      office_location_id: 'office-cabang-surabaya',
+      day_of_week: d,
+      is_closed: false,
+      open_time: '09:00',
+      close_time: '18:00'
+    })),
+    { id: 'hours-surabaya-6', office_location_id: 'office-cabang-surabaya', day_of_week: 6, is_closed: true, open_time: null, close_time: null },
+    // Kantor Pusat: Senin-Jumat 08:00-17:00, Sabtu-Minggu libur
+    ...[0, 1, 2, 3, 4].map((d): BranchOperatingHour => ({
+      id: `hours-pusat-${d}`,
+      office_location_id: 'office-pusat',
+      day_of_week: d,
+      is_closed: false,
+      open_time: '08:00',
+      close_time: '17:00'
+    })),
+    { id: 'hours-pusat-5', office_location_id: 'office-pusat', day_of_week: 5, is_closed: true, open_time: null, close_time: null },
+    { id: 'hours-pusat-6', office_location_id: 'office-pusat', day_of_week: 6, is_closed: true, open_time: null, close_time: null }
+  ];
+
   // Buat riwayat presensi beberapa hari kerja ke belakang (tanpa hari ini)
   const attendances: Attendance[] = [];
   const weekdayDates: Date[] = [];
@@ -269,6 +306,7 @@ function seedDb(): DemoDb {
     profiles,
     shifts,
     officeLocations,
+    branchOperatingHours,
     attendances: filtered,
     leaveRequests,
     overtimeRequests,
@@ -280,6 +318,10 @@ function seedDb(): DemoDb {
 
 function normalizeDb(db: DemoDb): DemoDb {
   let changed = false;
+  if (!Array.isArray(db.branchOperatingHours)) {
+    db.branchOperatingHours = [];
+    changed = true;
+  }
   if (!Array.isArray(db.officeLocations)) db.officeLocations = [];
   db.officeLocations = db.officeLocations.map((o) => {
     if (o.category) return o;

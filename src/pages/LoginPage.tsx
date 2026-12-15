@@ -6,6 +6,7 @@ import { DEMO_MODE, listDemoAccounts } from '@/lib/api';
 import { APP_VERSION } from '@/lib/appVersion';
 import type { Profile } from '@/types';
 import { InlineSpinner } from '@/components/ui/Spinner';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
 const ROLE_LABEL = { employee: 'Karyawan / Staf', kabag: 'Kepala Bagian (KABAG)', hrd: 'HRD / Admin' } as const;
 
@@ -57,14 +58,18 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-start justify-center bg-slate-100 px-4 py-10">
+    <div className="flex min-h-screen items-start justify-center bg-slate-100 px-4 py-6">
       <div className="w-full max-w-md">
+        <div className="mb-2 flex justify-end">
+          <ThemeToggle />
+        </div>
         <div className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-700 text-white shadow-md">
+          <div className="mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-accent-purple text-white shadow-[0_10px_28px_rgba(255,95,207,0.45)]">
             <ShieldCheck className="h-8 w-8" />
           </div>
           <h1 className="text-2xl font-bold text-slate-900">Presensi Karyawan</h1>
           <p className="mt-1 text-sm text-slate-600">Sistem presensi &amp; manajemen kehadiran</p>
+          <div className="mt-3 h-1.5 w-24 rounded-full bg-gradient-to-r from-accent-purple via-accent-pink to-accent-yellow" />
         </div>
 
         <div className="card">
@@ -112,7 +117,7 @@ export default function LoginPage() {
               </div>
             </>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form onSubmit={handleSubmit} className="space-y-5">
               <div>
                 <label className="label" htmlFor="email">
                   Email

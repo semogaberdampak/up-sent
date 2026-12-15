@@ -54,6 +54,15 @@ export interface Shift {
   is_default: boolean;
 }
 
+export interface BranchOperatingHour {
+  id: string;
+  office_location_id: string;
+  day_of_week: number; // 0 = Senin ... 6 = Minggu
+  is_closed: boolean;
+  open_time: string | null; // HH:mm
+  close_time: string | null; // HH:mm
+}
+
 export interface OfficeLocation {
   id: string;
   name: string;

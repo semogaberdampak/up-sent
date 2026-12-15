@@ -93,7 +93,7 @@ export function LocationSection() {
 
   return (
     <div className="space-y-4">
-      <form onSubmit={handleSubmit} className="card space-y-3">
+      <form onSubmit={handleSubmit} className="card space-y-4">
         <h2 className="text-sm font-bold text-slate-900">
           {form.id ? 'Edit Lokasi / Cabang' : 'Tambah Lokasi / Cabang'}
         </h2>
@@ -155,19 +155,17 @@ export function LocationSection() {
             onChange={(e) => setForm({ ...form, radius_meters: Number(e.target.value) })}
           />
         </div>
-        <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-slate-700">
+        <label className="check-row">
           <input
             type="checkbox"
-            className="h-4 w-4 accent-brand-700"
             checked={form.allow_outside}
             onChange={(e) => setForm({ ...form, allow_outside: e.target.checked })}
           />
           Izinkan absen di luar radius sebagai &quot;Dinas Luar&quot;
         </label>
-        <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-slate-700">
+        <label className="check-row">
           <input
             type="checkbox"
-            className="h-4 w-4 accent-brand-700"
             checked={form.is_active}
             onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
           />

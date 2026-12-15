@@ -69,7 +69,7 @@ export function AnnouncementSection() {
 
   return (
     <div className="space-y-4">
-      <form onSubmit={handleSubmit} className="card space-y-3">
+      <form onSubmit={handleSubmit} className="card space-y-4">
         <h2 className="text-sm font-bold text-slate-900">Buat Pengumuman</h2>
         <div>
           <label className="label" htmlFor="ann-title">Judul</label>
@@ -77,7 +77,7 @@ export function AnnouncementSection() {
         </div>
         <div>
           <label className="label" htmlFor="ann-content">Isi</label>
-          <textarea id="ann-content" className="input min-h-[88px] py-2" value={content} onChange={(e) => setContent(e.target.value)} placeholder="Tulis isi pengumuman..." />
+          <textarea id="ann-content" className="input" value={content} onChange={(e) => setContent(e.target.value)} placeholder="Tulis isi pengumuman..." />
         </div>
         <div>
           <label className="label" htmlFor="ann-target">Target pembaca</label>

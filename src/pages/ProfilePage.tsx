@@ -5,11 +5,14 @@ import { useAuth } from '@/contexts/AuthContext';
 import { DEMO_MODE } from '@/lib/api';
 import { APP_VERSION } from '@/lib/appVersion';
 import { InlineSpinner } from '@/components/ui/Spinner';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { useTheme } from '@/contexts/ThemeContext';
 
 const ROLE_LABEL = { employee: 'Karyawan', kabag: 'Kepala Bagian (KABAG)', hrd: 'HRD / Admin' } as const;
 
 export default function ProfilePage() {
   const { profile, logout } = useAuth();
+  const { theme } = useTheme();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
 
@@ -77,6 +80,16 @@ export default function ProfilePage() {
           <span className="text-sm text-slate-600">Versi aplikasi</span>
           <span className="text-sm font-semibold text-slate-900">{APP_VERSION}</span>
         </div>
+      </div>
+
+      <div className="card flex items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-slate-900">Tema tampilan</p>
+          <p className="mt-0.5 text-sm text-slate-600">
+            {theme === 'dark' ? 'Mode gelap aktif' : 'Mode terang aktif'}
+          </p>
+        </div>
+        <ThemeToggle />
       </div>
 
       <div className="card">

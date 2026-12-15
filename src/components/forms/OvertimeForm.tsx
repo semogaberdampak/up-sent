@@ -91,7 +91,7 @@ export function OvertimeForm({ profile }: { profile: Profile }) {
         </label>
         <textarea
           id="ot-desc"
-          className="input min-h-[96px] py-2"
+          className="input"
           placeholder="Tulis pekerjaan yang dikerjakan saat lembur..."
           value={description}
           onChange={(e) => setDescription(e.target.value)}

@@ -93,8 +93,8 @@ export function IzinForm({ profile }: { profile: Profile }) {
         )}
       </div>
 
-      <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-slate-700">
-        <input type="checkbox" checked={halfDay} onChange={(e) => setHalfDay(e.target.checked)} className="h-4 w-4 accent-brand-700" />
+      <label className="check-row">
+        <input type="checkbox" checked={halfDay} onChange={(e) => setHalfDay(e.target.checked)} />
         Setengah hari
       </label>
 
@@ -104,7 +104,7 @@ export function IzinForm({ profile }: { profile: Profile }) {
         </label>
         <textarea
           id="izin-reason"
-          className="input min-h-[96px] py-2"
+          className="input"
           placeholder="Tulis keterangan izin..."
           value={reason}
           onChange={(e) => setReason(e.target.value)}
@@ -115,8 +115,8 @@ export function IzinForm({ profile }: { profile: Profile }) {
         <label className="label" htmlFor="izin-file">
           Lampiran (opsional)
         </label>
-        <label className="flex min-h-touch cursor-pointer items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 text-sm text-slate-600">
-          <FileImage className="h-5 w-5 text-brand-700" />
+        <label className="file-pick">
+          <FileImage className="h-5 w-5 shrink-0 text-brand-700" />
           <span className="truncate">{file ? file.name : 'Pilih foto...'}</span>
           <input
             ref={fileRef}

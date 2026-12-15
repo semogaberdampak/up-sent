@@ -203,7 +203,7 @@ export function EmployeeSection() {
       )}
 
       {showForm && (
-        <form onSubmit={handleSubmit} className="card space-y-3">
+        <form onSubmit={handleSubmit} className="card space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-900">
               {creating ? 'Tambah Karyawan' : 'Edit Karyawan'}
@@ -352,10 +352,9 @@ export function EmployeeSection() {
             </div>
           </div>
 
-          <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-slate-700">
+          <label className="check-row">
             <input
               type="checkbox"
-              className="h-4 w-4 accent-brand-700"
               checked={form.is_active}
               onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
             />

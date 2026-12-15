@@ -9,7 +9,7 @@ import {
   Navigation,
   RefreshCw
 } from 'lucide-react';
-import type { Attendance, OfficeLocation, Profile, Shift } from '@/types';
+import type { Attendance, BranchOperatingHour, OfficeLocation, Profile, Shift } from '@/types';
 import { formatDistance, haversineDistanceMeters } from '@/lib/haversine';
 import { getCurrentPosition, type GpsFix } from '@/lib/geolocation';
 import { submitAttendance, DEMO_MODE } from '@/lib/api';
@@ -20,6 +20,7 @@ interface Props {
   profile: Profile;
   office: OfficeLocation | null;
   shift: Shift | null;
+  branchHoursToday: BranchOperatingHour | null;
   attendance: Attendance | null;
   onUpdated: (att: Attendance) => void;
 }
@@ -30,7 +31,7 @@ function formatClock(d: Date): string {
   return d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }).replace(/\./g, ':');
 }
 
-export function AbsenPanel({ profile, office, shift, attendance, onUpdated }: Props) {
+export function AbsenPanel({ profile, office, shift, branchHoursToday, attendance, onUpdated }: Props) {
   const [now, setNow] = useState(new Date());
   const [locating, setLocating] = useState(false);
   const [fix, setFix] = useState<GpsFix | null>(null);
@@ -67,6 +68,27 @@ export function AbsenPanel({ profile, office, shift, attendance, onUpdated }: Pr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [office?.id]);
 
+  // Khusus cabang: jam operasional cabang hari ini menggantikan jam shift.
+  const branchClosedToday =
+    office?.category === 'cabang' && branchHoursToday?.is_closed === true;
+  const branchSchedule =
+    office?.category === 'cabang' &&
+    branchHoursToday &&
+    !branchHoursToday.is_closed &&
+    branchHoursToday.open_time &&
+    branchHoursToday.close_time
+      ? {
+          start_time: branchHoursToday.open_time,
+          end_time: branchHoursToday.close_time
+        }
+      : null;
+  const effectiveShift: Shift | null = shift
+    ? branchSchedule
+      ? { ...shift, ...branchSchedule }
+      : shift
+    : null;
+  const lateTolerance = effectiveShift?.late_tolerance_minutes ?? 0;
+
   const distance = useMemo(() => {
     if (!office || !fix) return null;
     return haversineDistanceMeters(fix.latitude, fix.longitude, office.latitude, office.longitude);
@@ -91,10 +113,10 @@ export function AbsenPanel({ profile, office, shift, attendance, onUpdated }: Pr
       : 'done';
 
   const gpsMeta: Record<GpsState, { label: string; dot: string; pill: string }> = {
-    searching: { label: 'Mencari GPS...', dot: 'bg-amber-500 animate-pulse', pill: 'bg-amber-50 text-amber-800 border-amber-200' },
+    searching: { label: 'Mencari GPS...', dot: 'bg-accent-purple animate-pulse', pill: 'bg-accent-yellow text-accent-black border-[#e0cf7c]' },
     ok: { label: 'Dalam radius kantor', dot: 'bg-emerald-500', pill: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
     outside: { label: 'Di luar radius kantor', dot: 'bg-red-500', pill: 'bg-red-50 text-red-800 border-red-200' },
-    error: { label: 'GPS tidak tersedia', dot: 'bg-amber-500', pill: 'bg-amber-50 text-amber-800 border-amber-200' },
+    error: { label: 'GPS tidak tersedia', dot: 'bg-accent-purple', pill: 'bg-accent-yellow text-accent-black border-[#e0cf7c]' },
     mock: { label: 'Lokasi palsu terdeteksi', dot: 'bg-red-500', pill: 'bg-red-50 text-red-800 border-red-200' }
   };
   const meta = gpsMeta[gpsState];
@@ -102,7 +124,8 @@ export function AbsenPanel({ profile, office, shift, attendance, onUpdated }: Pr
   const lowAccuracy = Boolean(fix && fix.accuracy > 100);
 
   const canSubmit =
-    Boolean(office && shift && fix) &&
+    Boolean(office && effectiveShift && fix) &&
+    !branchClosedToday &&
     !locating &&
     !submitting &&
     mode !== 'done' &&
@@ -113,7 +136,8 @@ export function AbsenPanel({ profile, office, shift, attendance, onUpdated }: Pr
   const buttonLabel = (() => {
     if (submitting) return 'Memproses...';
     if (!office) return 'Lokasi kantor belum diatur';
-    if (!shift) return 'Shift belum diatur';
+    if (branchClosedToday) return 'Cabang tutup hari ini';
+    if (!effectiveShift) return 'Shift belum diatur';
     if (locating) return 'Mencari GPS...';
     if (mode === 'done') return 'Presensi Selesai';
     if (mode === 'check_in') return outsideAllowed ? 'Presensi Dinas Luar' : 'Presensi Masuk';
@@ -128,7 +152,7 @@ export function AbsenPanel({ profile, office, shift, attendance, onUpdated }: Pr
   })();
 
   const handleSubmit = async () => {
-    if (!canSubmit || !office || !shift || !fix || distance == null) return;
+    if (!canSubmit || !office || !effectiveShift || !fix || distance == null) return;
     setSubmitting(true);
     setSubmitError(null);
     setSuccessMsg(null);
@@ -139,7 +163,7 @@ export function AbsenPanel({ profile, office, shift, attendance, onUpdated }: Pr
         fix,
         distance,
         office,
-        shift,
+        shift: effectiveShift,
         photo: includeSelfie ? photoFile : null
       });
       onUpdated(updated);
@@ -171,8 +195,8 @@ export function AbsenPanel({ profile, office, shift, attendance, onUpdated }: Pr
   };
 
   // ringkasan keterlambatan / pulang cepat bila tombol ditekan sekarang
-  const previewLate = shift ? calcLateMinutes(now, shift) : 0;
-  const previewEarly = shift ? calcEarlyLeaveMinutes(now, shift) : 0;
+  const previewLate = effectiveShift ? calcLateMinutes(now, effectiveShift) : 0;
+  const previewEarly = effectiveShift ? calcEarlyLeaveMinutes(now, effectiveShift) : 0;
 
   return (
     <section className="card">
@@ -190,10 +214,14 @@ export function AbsenPanel({ profile, office, shift, attendance, onUpdated }: Pr
               <MapPin className="h-3.5 w-3.5 text-brand-700" /> {office.name}
             </p>
             <p className="text-[11px] text-slate-500">Radius {office.radius_meters} m</p>
-            {shift && (
+            {effectiveShift && (
               <p className="text-[11px] text-slate-500">
-                Shift {shift.start_time.slice(0, 5)}–{shift.end_time.slice(0, 5)}
+                {branchSchedule ? 'Jam cabang ' : 'Shift '}
+                {effectiveShift.start_time.slice(0, 5)}–{effectiveShift.end_time.slice(0, 5)}
               </p>
+            )}
+            {branchClosedToday && (
+              <p className="text-[11px] font-medium text-amber-700">Cabang tutup hari ini</p>
             )}
           </div>
         )}
@@ -216,13 +244,27 @@ export function AbsenPanel({ profile, office, shift, attendance, onUpdated }: Pr
           type="button"
           onClick={() => void locate()}
           disabled={locating}
-          className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg bg-white/60 transition-all duration-150 active:scale-95 disabled:opacity-50"
+          className="flex min-h-[48px] min-w-[48px] items-center justify-center rounded-lg bg-white/60 transition-all duration-150 active:scale-95 disabled:opacity-50"
           aria-label="Perbarui lokasi GPS"
           title="Perbarui lokasi"
         >
           {locating ? <InlineSpinner /> : <RefreshCw className="h-4 w-4" />}
         </button>
       </div>
+
+      {branchClosedToday && (
+        <p className="mt-2 flex items-start gap-1.5 text-xs text-amber-700">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          Cabang tutup hari ini menurut jam operasional. Presensi tidak tersedia.
+        </p>
+      )}
+
+      {branchSchedule && (
+        <p className="mt-2 text-xs text-slate-500">
+          Jam operasional cabang: {branchSchedule.start_time.slice(0, 5)}–{branchSchedule.end_time.slice(0, 5)} • toleransi{' '}
+          {lateTolerance} menit
+        </p>
+      )}
 
       {lowAccuracy && gpsState !== 'error' && (
         <p className="mt-2 flex items-start gap-1.5 text-xs text-amber-700">
@@ -296,12 +338,11 @@ export function AbsenPanel({ profile, office, shift, attendance, onUpdated }: Pr
       {/* Opsional selfie */}
       {mode !== 'done' && (
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <label className="flex min-h-[40px] cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
+          <label className="check-row">
             <input
               type="checkbox"
               checked={includeSelfie}
               onChange={(e) => setIncludeSelfie(e.target.checked)}
-              className="h-4 w-4 accent-brand-700"
             />
             <Camera className="h-4 w-4" />
             Lampirkan selfie (opsional)
@@ -314,7 +355,7 @@ export function AbsenPanel({ profile, office, shift, attendance, onUpdated }: Pr
                 accept="image/*"
                 capture="user"
                 onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)}
-                className="block w-full text-sm text-slate-600 file:mr-3 file:min-h-[44px] file:rounded-lg file:border-0 file:bg-brand-100 file:px-3 file:text-sm file:font-semibold file:text-brand-800"
+                className="block min-h-[56px] w-full cursor-pointer rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700 file:mr-3 file:min-h-[40px] file:rounded-lg file:border-0 file:bg-brand-100 file:px-4 file:text-sm file:font-semibold file:text-brand-800"
               />
               <p className="mt-1 text-xs text-slate-500">
                 Foto dikompres otomatis (maks. lebar 480px, kualitas 0.6) sebelum diunggah.

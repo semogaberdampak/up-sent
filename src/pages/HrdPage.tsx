@@ -35,7 +35,7 @@ export default function HrdPage() {
         <p className="text-sm text-slate-600">Rekapitulasi absensi, geofencing, shift, pengumuman, dan hari libur.</p>
       </div>
 
-      <div className="flex gap-1 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1">
+      <div className="grid grid-cols-3 gap-2">
         {TABS.map((t) => {
           const active = tab === t.id;
           return (
@@ -43,12 +43,15 @@ export default function HrdPage() {
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`flex min-h-[44px] min-w-[68px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-[11px] font-semibold transition-all duration-150 active:scale-95 ${
-                active ? 'bg-brand-700 text-white' : 'text-slate-600 hover:bg-slate-50'
+              aria-current={active ? 'page' : undefined}
+              className={`flex min-h-[84px] flex-col items-center justify-center gap-1.5 rounded-2xl border-2 px-2 py-3 text-xs font-semibold transition-all duration-150 active:scale-95 ${
+                active
+                  ? 'border-transparent bg-accent-purple text-white shadow-md'
+                  : 'border-slate-200 bg-white text-slate-700 hover:border-brand-500 hover:bg-slate-50'
               }`}
             >
-              <t.icon className="h-4 w-4" />
-              {t.label}
+              <t.icon className="h-6 w-6" />
+              <span className="text-center leading-tight">{t.label}</span>
             </button>
           );
         })}

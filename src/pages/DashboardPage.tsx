@@ -135,6 +135,7 @@ export default function DashboardPage() {
             profile={profile}
             office={data.office}
             shift={data.shift}
+            branchHoursToday={data.branchHoursToday}
             attendance={data.todayAttendance}
             onUpdated={handleAttendanceUpdated}
           />

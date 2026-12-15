@@ -48,6 +48,17 @@ create table if not exists public.shifts (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.branch_operating_hours (
+  id uuid primary key default gen_random_uuid(),
+  office_location_id uuid not null references public.office_locations(id) on delete cascade,
+  day_of_week smallint not null check (day_of_week between 0 and 6), -- 0 = Senin ... 6 = Minggu
+  is_closed boolean not null default false,
+  open_time time,
+  close_time time,
+  created_at timestamptz not null default now(),
+  unique (office_location_id, day_of_week)
+);
+
 create table if not exists public.office_locations (
   id uuid primary key default gen_random_uuid(),
   name text not null,
@@ -376,19 +387,19 @@ begin
     end if;
     if v_status <> 'pending_kabag' then raise exception 'Status tidak valid untuk KABAG'; end if;
     if p_action = 'approve' then
-      execute format('update public.%I set status = $2, kabag_id = auth.uid(), kabag_reviewed_at = now() where id = $1', p_table)
+      execute format('update public.%I set status = $2::public.request_status, kabag_id = auth.uid(), kabag_reviewed_at = now() where id = $1', p_table)
         using p_id, 'pending_hrd';
     else
-      execute format('update public.%I set status = $2, rejection_reason = $3, kabag_id = auth.uid(), kabag_reviewed_at = now() where id = $1', p_table)
+      execute format('update public.%I set status = $2::public.request_status, rejection_reason = $3, kabag_id = auth.uid(), kabag_reviewed_at = now() where id = $1', p_table)
         using p_id, 'rejected', p_reason;
     end if;
   elsif v_role = 'hrd' then
     if v_status not in ('pending_hrd', 'pending_kabag') then raise exception 'Status tidak valid untuk HRD'; end if;
     if p_action = 'approve' then
-      execute format('update public.%I set status = $2, hrd_id = auth.uid(), hrd_reviewed_at = now() where id = $1', p_table)
+      execute format('update public.%I set status = $2::public.request_status, hrd_id = auth.uid(), hrd_reviewed_at = now() where id = $1', p_table)
         using p_id, 'approved';
     else
-      execute format('update public.%I set status = $2, rejection_reason = $3, hrd_id = auth.uid(), hrd_reviewed_at = now() where id = $1', p_table)
+      execute format('update public.%I set status = $2::public.request_status, rejection_reason = $3, hrd_id = auth.uid(), hrd_reviewed_at = now() where id = $1', p_table)
         using p_id, 'rejected', p_reason;
     end if;
   else
@@ -420,6 +431,14 @@ drop policy if exists shifts_select on public.shifts;
 create policy shifts_select on public.shifts for select to authenticated using (true);
 drop policy if exists shifts_admin on public.shifts;
 create policy shifts_admin on public.shifts for all to authenticated
+  using (public.current_user_role() = 'hrd') with check (public.current_user_role() = 'hrd');
+
+-- branch_operating_hours
+alter table public.branch_operating_hours enable row level security;
+drop policy if exists branch_hours_select on public.branch_operating_hours;
+create policy branch_hours_select on public.branch_operating_hours for select to authenticated using (true);
+drop policy if exists branch_hours_admin on public.branch_operating_hours;
+create policy branch_hours_admin on public.branch_operating_hours for all to authenticated
   using (public.current_user_role() = 'hrd') with check (public.current_user_role() = 'hrd');
 
 -- office_locations

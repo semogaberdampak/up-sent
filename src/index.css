@@ -2,20 +2,74 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Palet: #000000, #9929EA, #FF5FCF, #FAEB92 */
+:root {
+  color-scheme: light;
+  --surface: 255 255 255;
+  --c-slate-50: 250 247 253;
+  --c-slate-100: 244 240 250;
+  --c-slate-200: 230 223 240;
+  --c-slate-300: 204 195 220;
+  --c-slate-400: 104 94 122;
+  --c-slate-500: 92 82 110;
+  --c-slate-600: 76 66 94;
+  --c-slate-700: 58 48 76;
+  --c-slate-800: 38 28 54;
+  --c-slate-900: 22 12 36;
+  --c-brand-50: 247 240 255;
+  --c-brand-100: 235 216 255;
+  --c-brand-200: 213 179 255;
+  --c-brand-500: 170 77 242;
+  --c-brand-600: 143 36 224;
+  --c-brand-700: 153 41 234;
+  --c-brand-800: 122 27 192;
+}
+
+.dark {
+  color-scheme: dark;
+  --surface: 21 18 27;
+  --c-slate-50: 28 23 37;
+  --c-slate-100: 9 8 12;
+  --c-slate-200: 48 40 60;
+  --c-slate-300: 70 60 86;
+  --c-slate-400: 168 158 182;
+  --c-slate-500: 190 181 203;
+  --c-slate-600: 209 201 220;
+  --c-slate-700: 226 219 236;
+  --c-slate-800: 240 234 248;
+  --c-slate-900: 251 248 253;
+  --c-brand-50: 36 20 54;
+  --c-brand-100: 60 30 92;
+  --c-brand-200: 120 64 170;
+  --c-brand-500: 197 140 255;
+  --c-brand-600: 178 100 250;
+  --c-brand-700: 199 150 255;
+  --c-brand-800: 238 219 255;
+}
+
 @layer base {
   html {
     -webkit-tap-highlight-color: transparent;
+    background-color: rgb(var(--c-slate-100));
   }
   body {
     @apply bg-slate-100 text-slate-900 antialiased;
-    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    font-family: 'Ubuntu', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
     overscroll-behavior-y: none;
+    line-height: 1.5;
+  }
+  input,
+  select,
+  textarea,
+  button {
+    font-family: inherit;
   }
   input[type='date'],
   input[type='time'],
   input[type='month'],
-  select {
-    min-height: 48px;
+  select,
+  .input {
+    min-height: 52px;
   }
 }
 
@@ -33,16 +87,26 @@
     @apply btn bg-red-600 text-white hover:bg-red-700;
   }
   .btn-secondary {
-    @apply btn border border-slate-300 bg-white text-slate-800 hover:bg-slate-50;
+    @apply btn border-2 border-slate-300 bg-white text-slate-800 hover:bg-slate-50;
   }
   .btn-sm {
-    @apply min-h-[40px] rounded-lg px-3 text-sm;
+    @apply min-h-touch rounded-xl px-4 text-sm;
   }
   .input {
-    @apply w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/30;
+    @apply w-full rounded-xl border-2 border-slate-300 bg-white px-4 py-3 text-base leading-normal text-slate-900 transition-colors placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/20;
+  }
+  textarea.input {
+    @apply min-h-[120px] resize-y py-3 leading-relaxed;
+  }
+  select.input {
+    @apply cursor-pointer appearance-none pr-11;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%235a4a6e' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.9rem center;
+    background-size: 1.25rem;
   }
   .label {
-    @apply mb-1 block text-sm font-medium text-slate-700;
+    @apply mb-2 block text-sm font-semibold text-slate-700;
   }
   .badge {
     @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold;
@@ -51,8 +115,127 @@
     @apply animate-pulse rounded-lg bg-slate-200;
   }
   .error-text {
-    @apply mt-1 text-sm text-red-600;
+    @apply mt-1 text-sm font-medium text-red-600;
   }
+  .check-row {
+    @apply flex min-h-[48px] cursor-pointer items-center gap-3 rounded-xl text-sm font-medium text-slate-700;
+  }
+  .check-row input[type='checkbox'] {
+    @apply h-5 w-5 shrink-0 cursor-pointer accent-brand-700;
+  }
+  .file-pick {
+    @apply flex min-h-[56px] cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700 transition-colors hover:border-brand-500;
+  }
+}
+
+/* Penyesuaian mode gelap untuk kelas utilitas yang dipakai langsung di komponen */
+.dark select.input {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23d1c9dc' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+.dark select.input option {
+  background-color: #1c1725;
+  color: #fbf8fd;
+}
+.dark .bg-white {
+  background-color: rgb(var(--surface));
+}
+.dark .bg-white\/95 {
+  background-color: rgb(var(--surface) / 0.95);
+}
+.dark .bg-white\/60 {
+  background-color: rgb(255 255 255 / 0.12);
+}
+.dark .bg-brand-700 {
+  background-color: #9929ea;
+}
+.dark .btn-primary {
+  background-color: #9929ea;
+  color: #ffffff;
+}
+.dark .btn-primary:hover {
+  background-color: #7a1bc0;
+}
+.dark .bg-slate-900 {
+  background-color: #241a33;
+}
+.dark .bg-slate-900\/60 {
+  background-color: rgb(0 0 0 / 0.7);
+}
+.dark .btn-danger {
+  background-color: #dc2626;
+  color: #ffffff;
+}
+.dark .btn-danger:hover {
+  background-color: #b91c1c;
+}
+.dark .text-red-600 {
+  color: #ff8f8f;
+}
+.dark .text-red-700 {
+  color: #ffa3a3;
+}
+.dark .text-red-800 {
+  color: #ffbcbc;
+}
+.dark .bg-red-50 {
+  background-color: #35141b;
+}
+.dark .bg-red-100 {
+  background-color: #4a1a25;
+}
+.dark .border-red-200 {
+  border-color: #6e2a38;
+}
+.dark .text-amber-600 {
+  color: #fbbf24;
+}
+.dark .text-amber-700 {
+  color: #fcd34d;
+}
+.dark .text-amber-800 {
+  color: #fde68a;
+}
+.dark .bg-amber-50 {
+  background-color: #352a12;
+}
+.dark .bg-amber-100 {
+  background-color: #473812;
+}
+.dark .border-amber-200 {
+  border-color: #6b5520;
+}
+.dark .text-emerald-700 {
+  color: #6ee7b7;
+}
+.dark .text-emerald-800 {
+  color: #a7f3d0;
+}
+.dark .bg-emerald-50 {
+  background-color: #102f24;
+}
+.dark .bg-emerald-100 {
+  background-color: #14402f;
+}
+.dark .border-emerald-200 {
+  border-color: #1e5a44;
+}
+.dark .text-sky-700 {
+  color: #7dd3fc;
+}
+.dark .text-sky-800 {
+  color: #bae6fd;
+}
+.dark .text-sky-900 {
+  color: #e0f2fe;
+}
+.dark .bg-sky-50 {
+  background-color: #0f2838;
+}
+.dark .bg-sky-100 {
+  background-color: #123850;
+}
+.dark .border-sky-200 {
+  border-color: #205878;
 }
 
 @keyframes tabFade {

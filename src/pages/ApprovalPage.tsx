@@ -211,7 +211,7 @@ export default function ApprovalPage() {
                         </label>
                         <textarea
                           id={`reason-${key}`}
-                          className="input min-h-[72px] py-2"
+                          className="input"
                           placeholder="Tulis alasan penolakan..."
                           value={rejectReason}
                           onChange={(e) => setRejectReason(e.target.value)}

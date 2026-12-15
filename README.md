@@ -96,7 +96,7 @@ Siap dibungkus menjadi APK dengan Capacitor.
 6. Untuk KABAG, isi `departments.kabag_id` dengan id profil KABAG.
    - Ini dipakai oleh fungsi RLS `current_kabag_department_id()`.
    - KABAG juga bisa diberi `profiles.department_id` yang sama.
-7. **Database lama:** jalankan `supabase/migration_branch_placement.sql` di SQL Editor. Langkah ini menambah kolom kategori lokasi dan penempatan karyawan.
+7. **Database lama:** jalankan `supabase/migration_branch_placement.sql` di SQL Editor. Langkah ini menambah kolom kategori lokasi dan penempatan karyawan. Jalankan juga `supabase/migration_fix_review_request.sql` agar approval KABAG/HRD berfungsi (perbaikan cast enum `request_status`), dan `supabase/migration_branch_operating_hours.sql` untuk jam operasional cabang per hari. Jam operasional diatur HRD di menu **Rekap -> Shift**.
 8. **Edge Function tambah karyawan:**
    ```bash
    supabase functions deploy create-employee

@@ -2,6 +2,7 @@ import type {
   Announcement,
   Attendance,
   AttendanceCorrection,
+  BranchOperatingHour,
   GeofenceStatus,
   Holiday,
   LeaveRequest,
@@ -110,6 +111,7 @@ export async function listDemoAccounts(): Promise<Profile[]> {
 export interface HomeData {
   office: OfficeLocation | null;
   shift: Shift | null;
+  branchHoursToday: BranchOperatingHour | null;
   todayAttendance: Attendance | null;
   announcements: Announcement[];
   holidays: Holiday[];
@@ -120,9 +122,10 @@ export async function fetchHomeData(profile: Profile): Promise<HomeData> {
   const today = todayIso();
 
   if (isSupabaseEnabled && supabase) {
-    const [officeRes, shiftRes, todayRes, annRes, holRes, attRes] = await Promise.all([
+    const [officeRes, shiftRes, hoursRes, todayRes, annRes, holRes, attRes] = await Promise.all([
       supabase.from('office_locations').select('*').eq('is_active', true).order('created_at'),
       supabase.from('shifts').select('*').order('is_default', { ascending: false }).limit(1).maybeSingle(),
+      supabase.from('branch_operating_hours').select('*'),
       supabase.from('attendances').select('*').eq('employee_id', profile.id).eq('attendance_date', today).maybeSingle(),
       supabase
         .from('announcements')
@@ -140,12 +143,21 @@ export async function fetchHomeData(profile: Profile): Promise<HomeData> {
         .limit(60)
     ]);
 
-    const firstError = officeRes.error || shiftRes.error || todayRes.error || annRes.error || holRes.error || attRes.error;
+    const firstError =
+      officeRes.error || shiftRes.error || hoursRes.error || todayRes.error || annRes.error || holRes.error || attRes.error;
     if (firstError) throw new Error(firstError.message);
 
+    const office = pickOfficeForProfile(profile, (officeRes.data as OfficeLocation[]) ?? []);
+    const todayDow = (new Date().getDay() + 6) % 7; // 0 = Senin ... 6 = Minggu
+    const branchHours =
+      ((hoursRes.data as BranchOperatingHour[]) ?? []).find(
+        (h) => h.office_location_id === office?.id && h.day_of_week === todayDow
+      ) ?? null;
+
     return {
-      office: pickOfficeForProfile(profile, (officeRes.data as OfficeLocation[]) ?? []),
+      office,
       shift: (shiftRes.data as Shift | null) ?? null,
+      branchHoursToday: branchHours,
       todayAttendance: (todayRes.data as Attendance | null) ?? null,
       announcements: (annRes.data as Announcement[]) ?? [],
       holidays: (holRes.data as Holiday[]) ?? [],
@@ -154,9 +166,16 @@ export async function fetchHomeData(profile: Profile): Promise<HomeData> {
   }
 
   const db = loadDb();
+  const office = pickOfficeForProfile(profile, db.officeLocations);
+  const todayDow = (new Date().getDay() + 6) % 7;
+  const branchHours =
+    db.branchOperatingHours.find(
+      (h) => h.office_location_id === office?.id && h.day_of_week === todayDow
+    ) ?? null;
   return {
-    office: pickOfficeForProfile(profile, db.officeLocations),
+    office,
     shift: db.shifts.find((s) => s.is_default) ?? db.shifts[0] ?? null,
+    branchHoursToday: branchHours,
     todayAttendance: db.attendances.find((a) => a.employee_id === profile.id && a.attendance_date === today) ?? null,
     announcements: db.announcements
       .filter((a) => a.is_active && (!a.target_role || a.target_role === profile.role))
@@ -1165,6 +1184,63 @@ export async function listShifts(): Promise<Shift[]> {
     return (data as Shift[]) ?? [];
   }
   return loadDb().shifts;
+}
+
+export async function listBranchOperatingHours(): Promise<BranchOperatingHour[]> {
+  if (isSupabaseEnabled && supabase) {
+    const { data, error } = await supabase
+      .from('branch_operating_hours')
+      .select('*')
+      .order('office_location_id')
+      .order('day_of_week');
+    if (error) throw new Error(error.message);
+    return (data as BranchOperatingHour[]) ?? [];
+  }
+  return loadDb().branchOperatingHours;
+}
+
+export type BranchHourInput = Omit<BranchOperatingHour, 'id' | 'office_location_id'>;
+
+export async function saveBranchOperatingHours(
+  officeLocationId: string,
+  rows: BranchHourInput[]
+): Promise<void> {
+  if (rows.length !== 7) throw new Error('Jam operasional harus berisi 7 hari.');
+  for (const row of rows) {
+    if (row.day_of_week < 0 || row.day_of_week > 6) throw new Error('Hari tidak valid.');
+    if (!row.is_closed) {
+      if (!row.open_time || !row.close_time) throw new Error('Jam buka dan jam tutup wajib diisi.');
+      if (row.open_time === row.close_time) throw new Error('Jam buka dan jam tutup tidak boleh sama.');
+    }
+  }
+
+  if (isSupabaseEnabled && supabase) {
+    const payload = rows.map((row) => ({
+      office_location_id: officeLocationId,
+      day_of_week: row.day_of_week,
+      is_closed: row.is_closed,
+      open_time: row.is_closed ? null : row.open_time,
+      close_time: row.is_closed ? null : row.close_time
+    }));
+    const { error } = await supabase
+      .from('branch_operating_hours')
+      .upsert(payload, { onConflict: 'office_location_id,day_of_week' });
+    if (error) throw new Error(error.message);
+    return;
+  }
+
+  const db = loadDb();
+  db.branchOperatingHours = db.branchOperatingHours.filter((h) => h.office_location_id !== officeLocationId);
+  rows.forEach((row) => {
+    db.branchOperatingHours.push({
+      ...row,
+      open_time: row.is_closed ? null : row.open_time,
+      close_time: row.is_closed ? null : row.close_time,
+      id: newId('hours'),
+      office_location_id: officeLocationId
+    });
+  });
+  saveDb(db);
 }
 
 export async function saveShift(input: Omit<Shift, 'id'> & { id?: string }): Promise<void> {

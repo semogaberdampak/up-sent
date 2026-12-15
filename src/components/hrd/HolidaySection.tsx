@@ -60,7 +60,7 @@ export function HolidaySection() {
 
   return (
     <div className="space-y-4">
-      <form onSubmit={handleSubmit} className="card space-y-3">
+      <form onSubmit={handleSubmit} className="card space-y-4">
         <h2 className="text-sm font-bold text-slate-900">Tambah Hari Libur Nasional</h2>
         <div className="grid grid-cols-2 gap-3">
           <div>
