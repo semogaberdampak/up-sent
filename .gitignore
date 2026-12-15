@@ -8,4 +8,8 @@ dist-ssr
 !.env.example
 android
 ios
+keystore
+*.p12
+*.jks
+*.keystore
 .DS_Store

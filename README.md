@@ -11,7 +11,7 @@ Siap dibungkus menjadi APK dengan Capacitor.
 - Frontend: lengkap dan **build berhasil** (`npm run build`).
 - Mode demo: berjalan tanpa Supabase. Data disimpan di `localStorage`.
 - Mode produksi: isi `.env` dengan URL dan publishable key Supabase (`sb_publishable_...`).
-- APK: **belum di-build di PC ini** karena PC tidak mendukung. Panduan ada di bawah.
+- APK: **belum di-build di PC ini** karena PC tidak mendukung. Build produksi (release) lewat GitHub Actions. Panduan ada di bawah.
 
 ## Fitur
 
@@ -159,19 +159,21 @@ npx cap sync android
 npx cap open android
 ```
 
-Di Android Studio: **Build -> Build Bundle(s) / APK(s) -> Build APK(s)**.
-File APK debug:
+Di Android Studio: **Build -> Generate Signed Bundle / APK -> APK**, buat atau pilih keystore release, lalu build **release**.
+File APK release:
 
 ```
-android/app/build/outputs/apk/debug/app-debug.apk
+android/app/build/outputs/apk/release/app-release.apk
 ```
 
-Alternatif tanpa membuka Android Studio:
+Alternatif lewat CLI (APK release unsigned, lalu tanda tangani):
 
 ```bash
 cd android
-./gradlew assembleDebug
+./gradlew assembleRelease
 ```
+
+Untuk build release yang ditandatangani di GitHub Actions, ikuti bagian **Build APK produksi di cloud** di bawah.
 
 ### Izin Android
 
@@ -196,18 +198,42 @@ Jika kamera tidak terbuka pada perangkat tertentu, tambahkan:
 Isi `CAPACITOR_SERVER_URL=http://IP-PC:5173` sebelum menjalankan `npx cap sync android`.
 Kosongkan lagi untuk build produksi (memakai folder `dist`).
 
-### Build APK di cloud (tanpa PC kuat)
+### Build APK produksi di cloud (tanpa PC kuat)
 
-Repo ini berisi `.github/workflows/android-build.yml`.
-Langkah:
+Repo ini berisi `.github/workflows/android-build.yml` yang membuat **APK release bertanda tangan**.
 
-1. Push proyek ke GitHub (private repo boleh).
-2. Buka tab **Actions -> Build Android APK -> Run workflow**.
-3. Tunggu selesai, lalu unduh artifact `app-debug-apk`.
-4. Extract untuk mendapatkan `app-debug.apk`.
+#### 1. Buat keystore release (sekali saja)
+
+Di Git Bash:
+
+```bash
+bash scripts/make-keystore.sh "PasswordKuatAnda" presensi
+```
+
+Skrip membuat `keystore/release.p12` dan `keystore/release.p12.b64`.
+Folder `keystore/` sudah masuk `.gitignore`. Jangan commit file keystore atau password.
+Simpan keystore dan password di tempat aman. Keystore ini dipakai untuk semua update APK berikutnya.
+
+#### 2. Isi GitHub Secrets
+
+Buka repo GitHub -> **Settings -> Secrets and variables -> Actions -> New repository secret**:
+
+- `ANDROID_KEYSTORE_BASE64` = seluruh isi file `keystore/release.p12.b64`
+- `ANDROID_KEYSTORE_PASSWORD` = password yang Anda pakai di skrip
+- `ANDROID_KEY_ALIAS` = alias, contoh `presensi`
+- `ANDROID_KEY_PASSWORD` = password yang sama
+
+Jika memakai Supabase, isi juga `VITE_SUPABASE_URL` dan `VITE_SUPABASE_PUBLISHABLE_KEY`.
+
+#### 3. Jalankan build
+
+1. Push proyek ke GitHub (private repo lebih aman).
+2. Buka tab **Actions -> Build Android APK (Release) -> Run workflow**.
+3. Tunggu selesai, lalu unduh artifact `app-release-apk`.
+4. Extract untuk mendapatkan `app-release.apk`.
 
 Workflow ini memakai Node 22, JDK 17, dan Android SDK di GitHub runner.
-Jika memakai Supabase, isi repo secret `VITE_SUPABASE_URL` dan `VITE_SUPABASE_PUBLISHABLE_KEY`.
+APK release ditandatangani dengan `apksigner` lalu diverifikasi sebelum diunggah.
 
 ## 4. Catatan Teknis
 
@@ -223,5 +249,5 @@ Jika memakai Supabase, isi repo secret `VITE_SUPABASE_URL` dan `VITE_SUPABASE_PU
 
 - `supabase/schema.sql` belum dijalankan ke PostgreSQL sungguhan di sesi ini.
 - Alur Supabase asli (login email, upload Storage, RLS) belum diuji live karena butuh proyek Supabase.
-- APK belum di-build di PC ini.
+- APK release belum di-build di PC ini; build dilakukan lewat GitHub Actions.
 - Tampilan UI belum dicek lewat screenshot.
