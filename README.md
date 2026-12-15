@@ -10,7 +10,7 @@ Siap dibungkus menjadi APK dengan Capacitor.
 - Skema database: lengkap (`supabase/schema.sql`).
 - Frontend: lengkap dan **build berhasil** (`npm run build`).
 - Mode demo: berjalan tanpa Supabase. Data disimpan di `localStorage`.
-- Mode produksi: isi `.env` dengan URL dan anon key Supabase.
+- Mode produksi: isi `.env` dengan URL dan publishable key Supabase (`sb_publishable_...`).
 - APK: **belum di-build di PC ini** karena PC tidak mendukung. Panduan ada di bawah.
 
 ## Fitur
@@ -98,8 +98,11 @@ Siap dibungkus menjadi APK dengan Capacitor.
 
 ```
 VITE_SUPABASE_URL=https://xxxx.supabase.co
-VITE_SUPABASE_ANON_KEY=xxxx
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxx
 ```
+
+Ambil **publishable key** dari Supabase Dashboard -> **Project Settings -> API Keys**.
+Jangan pakai legacy `anon` / `service_role` key. Aplikasi menolak key legacy dan key `sb_secret_...`.
 
 ### Catatan RLS
 
@@ -204,6 +207,7 @@ Langkah:
 4. Extract untuk mendapatkan `app-debug.apk`.
 
 Workflow ini memakai Node 20, JDK 17, dan Android SDK di GitHub runner.
+Jika memakai Supabase, isi repo secret `VITE_SUPABASE_URL` dan `VITE_SUPABASE_PUBLISHABLE_KEY`.
 
 ## 4. Catatan Teknis
 
