@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { applyTheme, getInitialTheme, type Theme } from '@/lib/theme';
+import { syncStatusBar } from '@/lib/native';
 
 interface ThemeContextValue {
   theme: Theme;
@@ -14,6 +15,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     applyTheme(theme);
+    void syncStatusBar(theme);
   }, [theme]);
 
   const setTheme = useCallback((next: Theme) => setThemeState(next), []);

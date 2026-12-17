@@ -1,5 +1,7 @@
-import { lazy, Suspense, type ReactNode } from 'react';
-import { HashRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { HashRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { OfflineBanner } from '@/components/OfflineBanner';
+import { minimizeApp, onBackButton } from '@/lib/native';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { AppShell } from '@/components/layout/AppShell';
 import { FullPageSpinner } from '@/components/ui/Spinner';
@@ -31,9 +33,29 @@ function GuestRoute() {
   return <Outlet />;
 }
 
+// Tombol back Android: kembali ke halaman sebelumnya, atau perkecil aplikasi di halaman awal.
+function NativeBackHandler() {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    return onBackButton(() => {
+      if (location.pathname !== '/') {
+        navigate(-1);
+      } else {
+        void minimizeApp();
+      }
+    });
+  }, [location.pathname, navigate]);
+
+  return null;
+}
+
 export default function App() {
   return (
     <HashRouter>
+      <OfflineBanner />
+      <NativeBackHandler />
       <AuthProvider>
         <Routes>
           <Route element={<GuestRoute />}>

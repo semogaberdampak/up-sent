@@ -13,6 +13,7 @@ import {
 import type { Attendance, BranchOperatingHour, OfficeLocation, Profile, Shift } from '@/types';
 import { formatDistance, haversineDistanceMeters } from '@/lib/haversine';
 import { getCurrentPosition, type GpsFix } from '@/lib/geolocation';
+import { hasNativeCamera, takeSelfie } from '@/lib/camera';
 import { submitAttendance, DEMO_MODE } from '@/lib/api';
 import { calcLateMinutes, calcEarlyLeaveMinutes } from '@/lib/attendance';
 import { InlineSpinner } from '@/components/ui/Spinner';
@@ -40,6 +41,8 @@ export function AbsenPanel({ profile, office, shift, branchHoursToday, attendanc
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [includeSelfie, setIncludeSelfie] = useState(false);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [takingPhoto, setTakingPhoto] = useState(false);
+  const nativeCamera = hasNativeCamera();
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -184,6 +187,16 @@ export function AbsenPanel({ profile, office, shift, branchHoursToday, attendanc
       setSubmitError(err instanceof Error ? err.message : 'Gagal menyimpan presensi.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleTakeSelfie = async () => {
+    setTakingPhoto(true);
+    try {
+      const file = await takeSelfie();
+      if (file) setPhotoFile(file);
+    } finally {
+      setTakingPhoto(false);
     }
   };
 
@@ -354,14 +367,26 @@ export function AbsenPanel({ profile, office, shift, branchHoursToday, attendanc
           </label>
           {includeSelfie && (
             <div className="mt-2">
-              <input
-                ref={photoInputRef}
-                type="file"
-                accept="image/*"
-                capture="user"
-                onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)}
-                className="block min-h-[56px] w-full cursor-pointer rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700 file:mr-3 file:min-h-[40px] file:rounded-lg file:border-0 file:bg-brand-100 file:px-4 file:text-sm file:font-semibold file:text-brand-800"
-              />
+              {nativeCamera ? (
+                <button
+                  type="button"
+                  onClick={() => void handleTakeSelfie()}
+                  disabled={takingPhoto}
+                  className="btn-secondary min-h-[48px] w-full"
+                >
+                  <Camera className="h-4 w-4" />
+                  {takingPhoto ? 'Membuka kamera...' : photoFile ? 'Ambil ulang selfie' : 'Ambil selfie'}
+                </button>
+              ) : (
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="user"
+                  onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)}
+                  className="block min-h-[56px] w-full cursor-pointer rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700 file:mr-3 file:min-h-[40px] file:rounded-lg file:border-0 file:bg-brand-100 file:px-4 file:text-sm file:font-semibold file:text-brand-800"
+                />
+              )}
               <p className="mt-1 text-xs text-slate-500">
                 Foto dikompres otomatis (maks. lebar 480px, kualitas 0.6) sebelum diunggah.
                 {photoFile ? ` Dipilih: ${photoFile.name}` : ' Belum ada foto.'}

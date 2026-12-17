@@ -5,6 +5,7 @@ import App from '@/App';
 import { AutoUpdateGate } from '@/components/AutoUpdateGate';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { queryClient } from '@/lib/queryClient';
+import { initNativeUi } from '@/lib/native';
 import '@/index.css';
 
 createRoot(document.getElementById('root')!).render(
@@ -17,3 +18,5 @@ createRoot(document.getElementById('root')!).render(
     </QueryClientProvider>
   </StrictMode>
 );
+
+void initNativeUi();
