@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, ClipboardCheck, Paperclip, Users, XCircle } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchApprovalRequests, reviewRequest } from '@/lib/api';
+import { useApprovalRealtime } from '@/hooks/useRealtimeInvalidation';
 import type { RequestWithEmployee, ReviewPayload } from '@/types';
 import { CardSkeleton, InlineSpinner } from '@/components/ui/Spinner';
 import { RequestStatusBadge } from '@/components/ui/StatusBadge';
@@ -25,6 +26,8 @@ export default function ApprovalPage() {
     queryFn: () => fetchApprovalRequests(profile!),
     enabled: !!profile && profile.role !== 'employee'
   });
+  // Pengajuan baru/perubahan status dari karyawan langsung muncul di daftar approval.
+  useApprovalRealtime(!!profile && profile.role !== 'employee');
   const reviewMutation = useMutation({
     mutationFn: (payload: ReviewPayload) => reviewRequest(payload, profile!),
     onSuccess: () => {

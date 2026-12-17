@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { RefreshCw, Users } from 'lucide-react';
 import type { Profile } from '@/types';
 import { fetchTeamToday } from '@/lib/api';
-import { formatTime, STATUS_CLASS, STATUS_LABEL } from '@/lib/attendance';
+import { formatTime, STATUS_CLASS, STATUS_LABEL, todayIso } from '@/lib/attendance';
+import { useRealtimeInvalidation } from '@/hooks/useRealtimeInvalidation';
 import { CardSkeleton, InlineSpinner } from '@/components/ui/Spinner';
 
 export function TeamSection({ profile }: { profile: Profile }) {
@@ -10,6 +11,13 @@ export function TeamSection({ profile }: { profile: Profile }) {
     queryKey: ['team-today', profile.id],
     queryFn: () => fetchTeamToday(profile)
   });
+
+  // Perubahan presensi hari ini langsung menyegarkan daftar tim (RLS membatasi ke divisi KABAG).
+  useRealtimeInvalidation(
+    ['team-today', profile.id],
+    [{ table: 'attendances', filter: `attendance_date=eq.${todayIso()}` }],
+    profile.role === 'kabag' || profile.role === 'hrd'
+  );
 
   const rows = teamQuery.data ?? [];
   const loading = teamQuery.isPending;
@@ -32,7 +40,7 @@ export function TeamSection({ profile }: { profile: Profile }) {
           <div>
             <p className="text-sm font-semibold text-slate-900">Kehadiran tim hari ini</p>
             <p className="text-xs text-slate-500">
-              {present} dari {rows.length} anggota sudah presensi masuk
+              {present} dari {rows.length} anggota sudah presensi masuk • Diperbarui otomatis
             </p>
           </div>
         </div>

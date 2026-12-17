@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, ChevronRight, Clock3, Megaphone, PartyPopper, ClipboardCheck } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchApprovalRequests, fetchHomeData, type HomeData } from '@/lib/api';
+import { useApprovalRealtime } from '@/hooks/useRealtimeInvalidation';
 import { STATUS_CLASS, STATUS_LABEL, todayIso } from '@/lib/attendance';
 import { AbsenPanel } from '@/components/attendance/AbsenPanel';
 import { CardSkeleton } from '@/components/ui/Spinner';
@@ -30,6 +31,8 @@ export default function DashboardPage() {
     queryFn: () => fetchApprovalRequests(profile!),
     enabled: !!profile && profile.role !== 'employee'
   });
+  // Badge jumlah pengajuan menunggu ikut berubah saat ada pengajuan baru (mode Supabase).
+  useApprovalRealtime(!!profile && profile.role !== 'employee');
 
   const data = homeQuery.data ?? null;
   const loading = homeQuery.isPending;

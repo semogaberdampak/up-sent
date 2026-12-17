@@ -1,17 +1,17 @@
 # Presensi Karyawan (Web / PWA / Android)
 
 Aplikasi presensi dan manajemen kehadiran karyawan.
-Frontend: React + Vite + TypeScript + Tailwind CSS.
-Backend: Supabase (PostgreSQL, Auth, Storage, RLS).
-Siap dibungkus menjadi APK dengan Capacitor.
+Frontend: React 18 + Vite + TypeScript + Tailwind CSS.
+Backend: Supabase (PostgreSQL, Auth, Storage, Realtime, RLS).
+Siap dibungkus menjadi APK dengan Capacitor 6.
 
 ## Status
 
-- Skema database: lengkap (`supabase/schema.sql`).
-- Frontend: lengkap dan **build berhasil** (`npm run build`).
-- Mode demo: berjalan tanpa Supabase. Data disimpan di `localStorage`.
+- Skema database: lengkap (`supabase/schema.sql`) + migrasi bertahap di `supabase/migration_*.sql`.
+- Frontend: lengkap, `npm run build` berhasil, unit test Vitest tersedia (`npm test`).
+- Mode demo: berjalan tanpa Supabase. Data disimpan di `localStorage`. Realtime dilewati.
 - Mode produksi: isi `.env` dengan URL dan publishable key Supabase (`sb_publishable_...`).
-- APK: **belum di-build di PC ini** karena PC tidak mendukung. Build produksi (release) lewat GitHub Actions. Panduan ada di bawah.
+- APK: build release bertanda tangan lewat GitHub Actions (`.github/workflows/android-build.yml`).
 
 ## Fitur
 
@@ -25,8 +25,11 @@ Siap dibungkus menjadi APK dengan Capacitor.
 8. Pengumuman HRD dan kalender hari libur.
 9. KABAG melihat kehadiran tim hari ini.
 10. HRD: rekap bulanan, export CSV/Excel, master karyawan, titik lokasi kantor, shift, pengumuman, hari libur.
-11. PWA: manifest, ikon, service worker (precache aset statis).
+11. PWA: manifest, ikon, service worker (precache aset statis, timeout jaringan 3 detik).
 12. UI mobile-first: bottom navigation, tombol besar minimal 48px, transisi CSS ringan.
+13. Realtime Supabase (Fase 5): kehadiran tim KABAG/HRD dan daftar/badge approval diperbarui otomatis. Event mengikuti RLS.
+14. Android (Fase 4): plugin Capacitor app, status bar, splash screen, keyboard, network, camera; banner offline; tombol back Android.
+15. FCM: scaffold tabel token (`supabase/migration_push_tokens.sql`) dan panduan `docs/FCM_SETUP.md`; notifikasi belum aktif.
 
 ## Struktur Folder
 
@@ -34,96 +37,78 @@ Siap dibungkus menjadi APK dengan Capacitor.
 .
 ├─ .env.example
 ├─ capacitor.config.ts
-├─ index.html
-├─ package.json
-├─ vite.config.ts
-├─ public/
-│  ├─ favicon.svg
-│  ├─ pwa-192.png
-│  └─ pwa-512.png
-├─ scripts/
-│  └─ generate-icons.py
-├─ supabase/
-│  └─ schema.sql
+├─ docs/
+│  ├─ ANDROID_MANIFEST_CHANGES.md
+│  ├─ FCM_SETUP.md
+│  └─ OFFLINE_QUEUE_DESIGN.md
 ├─ .github/workflows/
-│  └─ android-build.yml
+│  ├─ android-build.yml   (build APK release + GitHub Release)
+│  └─ ci.yml              (typecheck, unit test, build)
+├─ supabase/
+│  ├─ schema.sql
+│  ├─ migration_*.sql     (migrasi bertahap, idempoten)
+│  ├─ functions/          (Edge Function create-employee)
+│  └─ tests/              (tes SQL server-side attendance)
 └─ src/
-   ├─ main.tsx
-   ├─ App.tsx
-   ├─ index.css
-   ├─ types.ts
-   ├─ contexts/
-   │  └─ AuthContext.tsx
+   ├─ main.tsx, App.tsx, index.css, types.ts
+   ├─ contexts/           (AuthContext, ThemeContext)
+   ├─ hooks/              (useRealtimeInvalidation)
    ├─ lib/
-   │  ├─ api.ts            (lapisan data: Supabase + mode demo)
-   │  ├─ supabase.ts
-   │  ├─ demoStore.ts
-   │  ├─ geolocation.ts    (Capacitor Geolocation + fallback browser)
-   │  ├─ haversine.ts      (jarak GPS)
-   │  ├─ image.ts          (kompresi gambar)
-   │  ├─ attendance.ts     (status, telat, pulang cepat)
-   │  └─ csv.ts            (export CSV)
+   │  ├─ api/             (lapisan data per domain: shared, auth, attendance,
+   │  │                    dashboard, requests, approval, recap, team, master)
+   │  ├─ supabase.ts, queryClient.ts, demoStore.ts
+   │  ├─ attendance.ts (+ attendance.test.ts)
+   │  ├─ haversine.ts (+ haversine.test.ts)
+   │  ├─ geolocation.ts, camera.ts, native.ts, image.ts, csv.ts
+   │  ├─ appVersion.ts, updater.ts, push.ts, theme.ts
    ├─ components/
-   │  ├─ layout/           (AppShell, BottomNav)
-   │  ├─ ui/               (Spinner, StatusBadge)
-   │  ├─ attendance/       (AbsenPanel)
-   │  ├─ forms/            (LeaveForm, IzinForm, OvertimeForm, CorrectionForm)
-   │  ├─ approval/         (TeamSection)
-   │  └─ hrd/              (Recap, Employee, Location, Shift, Announcement, Holiday)
-   └─ pages/
-      ├─ LoginPage.tsx
-      ├─ DashboardPage.tsx
-      ├─ PengajuanPage.tsx
-      ├─ RiwayatPage.tsx
-      ├─ ApprovalPage.tsx
-      ├─ HrdPage.tsx
-      └─ ProfilePage.tsx
+   │  ├─ layout/          (AppShell, BottomNav)
+   │  ├─ ui/              (Spinner, StatusBadge, ThemeToggle)
+   │  ├─ attendance/      (AbsenPanel)
+   │  ├─ forms/           (LeaveForm, IzinForm, OvertimeForm, CorrectionForm)
+   │  ├─ approval/        (TeamSection)
+   │  ├─ hrd/             (Recap, Employee, Location, Shift, Announcement, Holiday)
+   │  └─ OfflineBanner.tsx, AutoUpdateGate.tsx
+   └─ pages/              (Login, Dashboard, Pengajuan, Riwayat, Approval, Hrd, Profil)
 ```
 
 ## 1. Setup Supabase
 
 1. Buat proyek baru di Supabase.
-2. Buka **SQL Editor**, lalu jalankan seluruh isi `supabase/schema.sql`.
-3. Buka **Storage**, buat bucket bernama `attendance-proofs`.
-   - Untuk kemudahan, buat bucket **public** (kode memakai `getPublicUrl`).
-   - Jika bucket private, ganti `uploadProof` di `src/lib/api.ts` agar memakai signed URL.
-4. Buka **Authentication -> Users**, buat user HRD pertama (email + password).
-   - Trigger `handle_new_user` otomatis membuat baris di `profiles`.
-   - Karyawan berikutnya bisa ditambah HRD dari menu **Karyawan -> Tambah Karyawan** setelah Edge Function `create-employee` dibagikan (lihat bawah).
-5. Atur role user di tabel `profiles`:
-   - `employee`, `kabag`, atau `hrd`.
-   - Isi `placement_type` (`pusat` / `cabang`) dan `office_location_id` bila menambah lewat Dashboard.
+2. Buka **SQL Editor**, lalu jalankan `supabase/schema.sql`.
+3. Buka **Storage**, buat bucket `attendance-proofs` (public agar `getPublicUrl` bekerja).
+4. Buka **Authentication -> Users**, buat user HRD pertama. Trigger `handle_new_user` membuat baris `profiles`.
+5. Atur role di tabel `profiles`: `employee`, `kabag`, atau `hrd`. Isi `placement_type` dan `office_location_id` bila perlu.
 6. Untuk KABAG, isi `departments.kabag_id` dengan id profil KABAG.
-   - Ini dipakai oleh fungsi RLS `current_kabag_department_id()`.
-   - KABAG juga bisa diberi `profiles.department_id` yang sama.
-7. **Database lama:** jalankan `supabase/migration_branch_placement.sql` di SQL Editor. Langkah ini menambah kolom kategori lokasi dan penempatan karyawan. Jalankan juga `supabase/migration_fix_review_request.sql` agar approval KABAG/HRD berfungsi (perbaikan cast enum `request_status`), dan `supabase/migration_branch_operating_hours.sql` untuk jam operasional cabang per hari. Jam operasional diatur HRD di menu **Rekap -> Shift**.
+7. **Database lama / bertahap — jalankan migrasi di SQL Editor (staging dulu):**
+   - `migration_branch_placement.sql` — kategori lokasi dan penempatan karyawan.
+   - `migration_fix_review_request.sql` — perbaikan approval KABAG/HRD.
+   - `migration_branch_operating_hours.sql` — jam operasional cabang per hari.
+   - `migration_server_side_attendance.sql` — RPC check-in/check-out dan validasi server-side.
+   - `migration_push_tokens.sql` — tabel token FCM (scaffold, opsional).
+   - `migration_realtime.sql` — menambah tabel ke publication `supabase_realtime` untuk Fase 5.
+   Semua migrasi idempoten dan aman dijalankan ulang.
 8. **Edge Function tambah karyawan:**
    ```bash
    supabase functions deploy create-employee
    ```
-   - Key Supabase dibaca otomatis dari `SUPABASE_PUBLISHABLE_KEYS` dan `SUPABASE_SECRET_KEYS` yang disediakan Supabase Edge Functions, jadi tidak perlu `supabase secrets set` manual.
-   - Key hanya dipakai di server Edge Function. Jangan taruh di `.env` frontend, repo, atau aplikasi.
-   - Jangan memakai legacy `anon` / `service_role` key.
-9. Buat file `.env` dari `.env.example`, lalu isi:
-
-```
-VITE_SUPABASE_URL=https://xxxx.supabase.co
-VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxx
-```
-
-Ambil **publishable key** dari Supabase Dashboard -> **Project Settings -> API Keys**.
-Jangan pakai legacy `anon` / `service_role` key. Aplikasi menolak key legacy dan key `sb_secret_...`.
+   Key dibaca otomatis dari `SUPABASE_PUBLISHABLE_KEYS` / `SUPABASE_SECRET_KEYS` milik Edge Functions. Jangan taruh secret key di frontend.
+9. Buat `.env` dari `.env.example`:
+   ```
+   VITE_SUPABASE_URL=https://xxxx.supabase.co
+   VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxx
+   ```
+   Ambil publishable key dari Supabase Dashboard -> Project Settings -> API Keys. Aplikasi menolak key legacy (`eyJ...`) dan `sb_secret_...`.
 
 ### Catatan RLS
 
 - Karyawan hanya melihat data miliknya.
 - KABAG melihat data divisinya (profil, presensi, pengajuan).
-- HRD melihat semua data dan bisa mengelola master data.
-- HRD mengatur lokasi **Pusat** dan **Cabang** di menu **Lokasi**. Jenis lokasi ini menjadi pilihan penempatan karyawan.
-- Di menu **Karyawan**, HRD bisa menambah karyawan, memilih penempatan Pusat/Cabang, memilih cabang terkait, serta memfilter daftar menurut penempatan atau cabang.
+- HRD melihat semua data dan mengelola master data.
 - Fungsi `review_request()` menjalankan approval dengan aman.
 - Trigger `apply_leave_approval()` memotong kuota cuti tahunan satu kali saat `approved`.
 - Trigger `apply_attendance_correction()` mengisi jam masuk/pulang setelah koreksi disetujui.
+- Realtime memakai RLS yang sama: pengguna hanya menerima perubahan baris yang boleh ia lihat.
 
 ## 2. Jalankan Aplikasi
 
@@ -132,9 +117,7 @@ npm install
 npm run dev
 ```
 
-Tanpa `.env`, aplikasi berjalan dalam **mode demo**.
-Pilih salah satu akun demo di halaman login:
-
+Tanpa `.env`, aplikasi berjalan dalam **mode demo**:
 - Budi Santoso (Karyawan, divisi Umum, Pusat)
 - Siti Aminah (KABAG, divisi Umum, Pusat)
 - Andi Wijaya (HRD, Pusat)
@@ -142,148 +125,86 @@ Pilih salah satu akun demo di halaman login:
 
 Di mode demo, tombol **"Pakai lokasi demo"** mengisi koordinat kantor agar absen bisa diuji dari mana saja.
 
-Build produksi:
+Perintah lain:
 
 ```bash
-npm run build
-npm run preview
+npm test          # Vitest (unit test lib/attendance.ts dan lib/haversine.ts)
+npm run build     # tsc -b && vite build
+npm run preview   # pratinjau hasil build di dist/
 ```
 
-Hasil build ada di `dist/`. Build ini juga menghasilkan `sw.js` dan `manifest.webmanifest`.
+Hasil build ada di `dist/` dan juga menghasilkan `sw.js` serta `manifest.webmanifest`.
 
-## 3. Panduan Build APK dengan Capacitor
+## 3. Tes dan CI
 
-PC ini tidak dipakai untuk build APK. Jalankan langkah ini di PC lain dengan Android Studio, atau pakai CI gratis di GitHub (lihat bawah).
+- Unit test ada di `src/lib/attendance.test.ts` dan `src/lib/haversine.test.ts` (Vitest).
+- Workflow `.github/workflows/ci.yml` berjalan saat push ke `main` dan pull request: `npm ci` -> `npx tsc -b` -> `npm test` -> `npm run build`.
+- Workflow `android-build.yml` tidak diubah oleh CI dan hanya berjalan manual (`workflow_dispatch`).
 
-### Syarat
+## 4. Panduan Build APK dengan Capacitor
 
-- Node.js 22+
-- Android Studio (Android SDK + JDK 17)
-- Android platform yang disarankan oleh Capacitor
+Build release dianjurkan lewat GitHub Actions (`.github/workflows/android-build.yml`).
 
-### Perintah
+### Build di cloud
+
+1. Buat keystore sekali saja (Git Bash):
+   ```bash
+   bash scripts/make-keystore.sh "PasswordKuatAnda" presensi
+   ```
+   Hasil: `keystore/release.p12` dan `keystore/release.p12.b64` (folder ini di-gitignore).
+2. Isi GitHub Secrets (Settings -> Secrets and variables -> Actions):
+   - `ANDROID_KEYSTORE_BASE64` = isi file `keystore/release.p12.b64`
+   - `ANDROID_KEYSTORE_PASSWORD` = password keystore
+   - `ANDROID_KEY_ALIAS` = alias, contoh `presensi`
+   - `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (jika memakai Supabase)
+3. Buka **Actions -> Build Android APK (Release) -> Run workflow**.
+4. Unduh artifact `app-release-apk`, atau ambil APK dari GitHub Release `v<versi>`.
+
+Workflow memakai Node 22, JDK 17, Android SDK, menandatangani APK dengan `apksigner`, lalu menerbitkan GitHub Release.
+
+### Build lokal
+
+Butuh Node 22, JDK 17, dan Android SDK:
 
 ```bash
 npm install
 npm run build
 npx cap add android
 npx cap sync android
-npx cap open android
+npx cap open android   # atau: cd android && ./gradlew assembleRelease
 ```
 
-Di Android Studio: **Build -> Generate Signed Bundle / APK -> APK**, buat atau pilih keystore release, lalu build **release**.
-File APK release:
+Izin Android yang ditambahkan workflow: `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `INTERNET`, `CAMERA`, `POST_NOTIFICATIONS` (lihat `docs/ANDROID_MANIFEST_CHANGES.md`). Untuk build lokal, tambahkan izin yang sama ke `AndroidManifest.xml`.
 
-```
-android/app/build/outputs/apk/release/app-release.apk
-```
-
-Alternatif lewat CLI (APK release unsigned, lalu tanda tangani):
-
-```bash
-cd android
-./gradlew assembleRelease
-```
-
-Untuk build release yang ditandatangani di GitHub Actions, ikuti bagian **Build APK produksi di cloud** di bawah.
-
-### Izin Android
-
-Plugin `@capacitor/geolocation` menambahkan izin lokasi.
-Periksa `android/app/src/main/AndroidManifest.xml` dan pastikan ada:
-
-```xml
-<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-<uses-permission android:name="android.permission.INTERNET" />
-```
-
-Izin kamera untuk selfie (`<input capture>`) biasanya ditangani file chooser WebView.
-Jika kamera tidak terbuka pada perangkat tertentu, tambahkan:
-
-```xml
-<uses-permission android:name="android.permission.CAMERA" />
-```
-
-### Mode development langsung ke server Vite
-
-Isi `CAPACITOR_SERVER_URL=http://IP-PC:5173` sebelum menjalankan `npx cap sync android`.
-Kosongkan lagi untuk build produksi (memakai folder `dist`).
-
-### Build APK produksi di cloud (tanpa PC kuat)
-
-Repo ini berisi `.github/workflows/android-build.yml` yang membuat **APK release bertanda tangan**.
-
-#### 1. Buat keystore release (sekali saja)
-
-Di Git Bash:
-
-```bash
-bash scripts/make-keystore.sh "PasswordKuatAnda" presensi
-```
-
-Skrip membuat `keystore/release.p12` dan `keystore/release.p12.b64`.
-Folder `keystore/` sudah masuk `.gitignore`. Jangan commit file keystore atau password.
-Simpan keystore dan password di tempat aman. Keystore ini dipakai untuk semua update APK berikutnya.
-
-#### 2. Isi GitHub Secrets
-
-Buka repo GitHub -> **Settings -> Secrets and variables -> Actions -> New repository secret**:
-
-- `ANDROID_KEYSTORE_BASE64` = seluruh isi file `keystore/release.p12.b64`
-- `ANDROID_KEYSTORE_PASSWORD` = password yang Anda pakai di skrip
-- `ANDROID_KEY_ALIAS` = alias, contoh `presensi`
-
-Secret `ANDROID_KEY_PASSWORD` tidak diperlukan lagi. Keystore PKCS12 memakai password yang sama untuk keystore dan kunci.
-
-Jika memakai Supabase, isi juga `VITE_SUPABASE_URL` dan `VITE_SUPABASE_PUBLISHABLE_KEY`.
-
-#### 3. Jalankan build
-
-1. Push proyek ke GitHub (private repo lebih aman).
-2. Buka tab **Actions -> Build Android APK (Release) -> Run workflow**.
-3. Tunggu selesai, lalu unduh artifact `app-release-apk`.
-4. Extract untuk mendapatkan `app-release.apk`.
-
-Workflow ini memakai Node 22, JDK 17, dan Android SDK di GitHub runner.
-APK release ditandatangani dengan `apksigner` lalu diverifikasi sebelum diunggah.
-Setelah itu workflow menerbitkan GitHub Release dengan tag `v<versi>` dan file APK.
+Mode development langsung ke server Vite: isi `CAPACITOR_SERVER_URL=http://IP-PC:5173` sebelum `npx cap sync android`. Kosongkan untuk build produksi.
 
 ## Versioning dan Auto Update
 
-Versi aplikasi ada di satu tempat: `src/lib/appVersion.ts` (`APP_VERSION`).
-Format: `x.x.x(huruf)`, dimulai dari `0.0.1a`.
+Versi aplikasi satu sumber di `src/lib/appVersion.ts` (`APP_VERSION`). Format `x.x.x(huruf)`, contoh `0.0.1h`.
 
-- Perubahan kecil: naikkan huruf, contoh `0.0.1a` -> `0.0.1b`.
-- Perubahan besar: naikkan digit kedua, reset digit ketiga dan huruf, contoh `0.0.1a` -> `0.1.0a`.
+- Perubahan kecil: naikkan huruf (`0.0.1g` -> `0.0.1h`).
+- Perubahan besar: naikkan digit kedua, reset digit ketiga dan huruf (`0.0.1h` -> `0.1.0a`).
 
-Saat build APK, workflow membaca `APP_VERSION` untuk `versionName` dan `versionCode` Android.
-Workflow juga membuat GitHub Release `v<versi>` dan mengunggah APK ke sana.
+Workflow Android membaca `APP_VERSION` untuk `versionName`/`versionCode`, membuat tag `v<versi>`, dan mengunggah `presensi-<versi>.apk` ke GitHub Release.
 
-**Auto update APK:**
-- Setiap kali aplikasi Android dibuka, aplikasi mengecek GitHub Release terbaru.
-- Jika ada versi lebih baru, unduhan APK langsung dibuka otomatis lewat browser.
-- Pengguna cukup membuka file APK lalu memilih **Install**.
-- Tidak perlu tombol update manual.
-- Cek ini berjalan di luar mode demo web dan butuh koneksi internet. Jika offline, aplikasi tetap jalan normal.
-- Repo harus publik dan release harus publik agar bisa dicek tanpa login.
-- Repo default: `semogaberdampak/up-sent`. Bisa diganti lewat `VITE_UPDATE_REPO=owner/nama-repo` di `.env`.
+Auto update: saat aplikasi Android dibuka, aplikasi mengecek GitHub Release terbaru. Jika ada versi baru, unduhan APK dibuka lewat browser. Repo default `semogaberdampak/up-sent` (bisa diganti lewat `VITE_UPDATE_REPO`). Repo dan release harus publik.
 
-Catatan: karena APK ditandatangani dengan keystore yang sama, pembaruan bisa dipasang di atas versi lama tanpa menghapus data.
+## 5. Catatan Teknis
 
-## 4. Catatan Teknis
-
-- `vite-plugin-pwa` melakukan precache aset statis. Aplikasi tetap cepat dibuka setelah kunjungan pertama.
+- `vite-plugin-pwa` melakukan precache aset statis; runtime caching Supabase memakai NetworkFirst dengan `networkTimeoutSeconds: 3`.
+- Data server di React Query (`staleTime` 30 detik, retry 1). Logout menghapus cache service worker `supabase-cache` dan `queryClient`.
+- Realtime (`src/hooks/useRealtimeInvalidation.ts`) berlangganan `postgres_changes` dan meng-invalidasi query dengan debounce 400 ms. Channel dilepas saat komponen ditutup. Mode demo tidak berlangganan.
 - Tidak ada library animasi berat. Hanya transisi CSS (`transition-all duration-150 active:scale-95`).
-- Ikon memakai `lucide-react`.
-- Kompresi gambar memakai Canvas: lebar maksimal 480px, kualitas 0.6.
-- Rumus Haversine ada di `src/lib/haversine.ts` dan menghasilkan meter.
-- `review_request()` dan trigger di SQL dijalankan dengan `security definer` agar aman.
+- Ikon memakai `lucide-react`. Kompresi gambar memakai Canvas (lebar maksimal 480px, kualitas 0.6).
+- `review_request()` dan trigger SQL memakai `security definer`.
 - Mode demo memakai data lokal. Reset lewat menu Profil -> **Reset Data Demo**.
+- Dokumentasi lain: `docs/FCM_SETUP.md`, `docs/OFFLINE_QUEUE_DESIGN.md`, `docs/ANDROID_MANIFEST_CHANGES.md`.
 
 ## Belum Diverifikasi
 
-- `supabase/schema.sql` belum dijalankan ke PostgreSQL sungguhan di sesi ini.
-- Alur Supabase asli (login email, upload Storage, RLS) belum diuji live karena butuh proyek Supabase.
-- APK release belum di-build di PC ini; build dilakukan lewat GitHub Actions.
+- `supabase/schema.sql` dan migrasi belum dijalankan otomatis oleh CI; dijalankan manual di Supabase.
+- Alur Supabase asli (login email, upload Storage, RLS, Realtime) belum diuji live di repo ini.
+- Perilaku native Android (plugin, kamera, banner offline, tombol back) belum diuji di HP.
+- FCM belum aktif (masih scaffold).
+- Antrean offline baru berupa usulan desain.
 - Tampilan UI belum dicek lewat screenshot.
