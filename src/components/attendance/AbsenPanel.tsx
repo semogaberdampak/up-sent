@@ -17,6 +17,7 @@ import { hasNativeCamera, takeSelfie } from '@/lib/camera';
 import { submitAttendance, DEMO_MODE } from '@/lib/api';
 import { calcLateMinutes, calcEarlyLeaveMinutes } from '@/lib/attendance';
 import { InlineSpinner } from '@/components/ui/Spinner';
+import { Modal } from '@/components/ui/Modal';
 
 interface Props {
   profile: Profile;
@@ -46,6 +47,7 @@ export function AbsenPanel({ profile, office, shift, branchHoursToday, attendanc
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -173,6 +175,7 @@ export function AbsenPanel({ profile, office, shift, branchHoursToday, attendanc
         photo: includeSelfie ? photoFile : null
       });
       onUpdated(updated);
+      setConfirmOpen(false);
       void queryClient.invalidateQueries({ queryKey: ['team-today'] });
       void queryClient.invalidateQueries({ queryKey: ['approval-requests'] });
       setSuccessMsg(
@@ -316,7 +319,10 @@ export function AbsenPanel({ profile, office, shift, branchHoursToday, attendanc
       <div className="flex flex-col items-center gap-3 py-5">
         <button
           type="button"
-          onClick={() => void handleSubmit()}
+          onClick={() => {
+            setSubmitError(null);
+            setConfirmOpen(true);
+          }}
           disabled={!canSubmit}
           className={`flex h-44 w-44 flex-col items-center justify-center gap-2 rounded-full text-center shadow-lg transition-all duration-150 active:scale-95 disabled:cursor-not-allowed disabled:shadow-none disabled:active:scale-100 ${buttonClass}`}
         >
@@ -353,50 +359,6 @@ export function AbsenPanel({ profile, office, shift, branchHoursToday, attendanc
         )}
       </div>
 
-      {/* Opsional selfie */}
-      {mode !== 'done' && (
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-          <label className="check-row">
-            <input
-              type="checkbox"
-              checked={includeSelfie}
-              onChange={(e) => setIncludeSelfie(e.target.checked)}
-            />
-            <Camera className="h-4 w-4" />
-            Lampirkan selfie (opsional)
-          </label>
-          {includeSelfie && (
-            <div className="mt-2">
-              {nativeCamera ? (
-                <button
-                  type="button"
-                  onClick={() => void handleTakeSelfie()}
-                  disabled={takingPhoto}
-                  className="btn-secondary min-h-[48px] w-full"
-                >
-                  <Camera className="h-4 w-4" />
-                  {takingPhoto ? 'Membuka kamera...' : photoFile ? 'Ambil ulang selfie' : 'Ambil selfie'}
-                </button>
-              ) : (
-                <input
-                  ref={photoInputRef}
-                  type="file"
-                  accept="image/*"
-                  capture="user"
-                  onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)}
-                  className="block min-h-[56px] w-full cursor-pointer rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700 file:mr-3 file:min-h-[40px] file:rounded-lg file:border-0 file:bg-brand-100 file:px-4 file:text-sm file:font-semibold file:text-brand-800"
-                />
-              )}
-              <p className="mt-1 text-xs text-slate-500">
-                Foto dikompres otomatis (maks. lebar 480px, kualitas 0.6) sebelum diunggah.
-                {photoFile ? ` Dipilih: ${photoFile.name}` : ' Belum ada foto.'}
-              </p>
-            </div>
-          )}
-        </div>
-      )}
-
-      {submitError && <p className="error-text">{submitError}</p>}
       {successMsg && (
         <p className="mt-3 flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
@@ -422,6 +384,104 @@ export function AbsenPanel({ profile, office, shift, branchHoursToday, attendanc
           </div>
         </div>
       )}
+
+      <Modal
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        title={mode === 'check_in' ? 'Konfirmasi Presensi Masuk' : 'Konfirmasi Presensi Pulang'}
+        description={office?.name}
+        size="sm"
+        busy={submitting}
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-xl bg-slate-50 p-3">
+              <p className="text-[11px] text-slate-500">Waktu</p>
+              <p className="text-lg font-bold tabular-nums text-slate-900">{formatClock(now)}</p>
+            </div>
+            <div className="rounded-xl bg-slate-50 p-3">
+              <p className="text-[11px] text-slate-500">Status lokasi</p>
+              <p className="text-xs font-semibold leading-snug text-slate-900">{meta.label}</p>
+              {distance != null && <p className="text-[11px] text-slate-500">{formatDistance(distance)}</p>}
+            </div>
+          </div>
+
+          {effectiveShift && (
+            <p className="text-xs text-slate-500">
+              {branchSchedule ? 'Jam cabang' : 'Shift'} {effectiveShift.start_time.slice(0, 5)}–{effectiveShift.end_time.slice(0, 5)} • toleransi{' '}
+              {lateTolerance} menit
+            </p>
+          )}
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={includeSelfie}
+                onChange={(e) => setIncludeSelfie(e.target.checked)}
+              />
+              <Camera className="h-4 w-4" />
+              Lampirkan selfie (opsional)
+            </label>
+            {includeSelfie && (
+              <div className="mt-2">
+                {nativeCamera ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleTakeSelfie()}
+                    disabled={takingPhoto}
+                    className="btn-secondary min-h-[48px] w-full"
+                  >
+                    <Camera className="h-4 w-4" />
+                    {takingPhoto ? 'Membuka kamera...' : photoFile ? 'Ambil ulang selfie' : 'Ambil selfie'}
+                  </button>
+                ) : (
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="user"
+                    onChange={(e) => setPhotoFile(e.target.files?.[0] ?? null)}
+                    className="block min-h-[56px] w-full cursor-pointer rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700 file:mr-3 file:min-h-[40px] file:rounded-lg file:border-0 file:bg-brand-100 file:px-4 file:text-sm file:font-semibold file:text-brand-800"
+                  />
+                )}
+                <p className="mt-1 text-xs text-slate-500">
+                  Foto dikompres otomatis (maks. lebar 480px, kualitas 0.6) sebelum diunggah.
+                  {photoFile ? ` Dipilih: ${photoFile.name}` : ' Belum ada foto.'}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {submitError && <p className="error-text">{submitError}</p>}
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => void handleSubmit()}
+              disabled={!canSubmit}
+              className={`btn btn-sm flex-1 ${buttonClass}`}
+            >
+              {submitting ? (
+                <InlineSpinner />
+              ) : mode === 'check_in' ? (
+                <LogIn className="h-4 w-4" />
+              ) : (
+                <LogOut className="h-4 w-4" />
+              )}
+              {submitting ? 'Memproses...' : buttonLabel}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              disabled={submitting}
+              onClick={() => setConfirmOpen(false)}
+            >
+              Batal
+            </button>
+          </div>
+        </div>
+      </Modal>
     </section>
   );
 }

@@ -9,6 +9,7 @@ import {
   saveShift
 } from '@/lib/api';
 import { InlineSpinner } from '@/components/ui/Spinner';
+import { Modal } from '@/components/ui/Modal';
 
 interface ShiftForm {
   id?: string;
@@ -69,6 +70,7 @@ export function ShiftSection() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [shiftFormOpen, setShiftFormOpen] = useState(false);
 
   const [offices, setOffices] = useState<OfficeLocation[]>([]);
   const [allHours, setAllHours] = useState<BranchOperatingHour[]>([]);
@@ -79,6 +81,7 @@ export function ShiftSection() {
   const [hoursSaving, setHoursSaving] = useState(false);
   const [hoursError, setHoursError] = useState('');
   const [hoursSuccess, setHoursSuccess] = useState('');
+  const [hoursOpen, setHoursOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -133,12 +136,51 @@ export function ShiftSection() {
       });
       setSuccess(form.id ? 'Shift diperbarui.' : 'Shift ditambahkan.');
       setForm(EMPTY);
+      setShiftFormOpen(false);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan shift.');
     } finally {
       setSaving(false);
     }
+  };
+
+  const openShiftCreate = () => {
+    setForm(EMPTY);
+    setError('');
+    setSuccess('');
+    setShiftFormOpen(true);
+  };
+
+  const openShiftEdit = (s: Shift) => {
+    setForm({
+      id: s.id,
+      name: s.name,
+      start_time: toHHMM(s.start_time),
+      end_time: toHHMM(s.end_time),
+      late_tolerance_minutes: s.late_tolerance_minutes,
+      is_default: s.is_default
+    });
+    setError('');
+    setSuccess('');
+    setShiftFormOpen(true);
+  };
+
+  const closeShiftForm = () => {
+    setShiftFormOpen(false);
+    setForm(EMPTY);
+    setError('');
+  };
+
+  const openHours = () => {
+    setHoursError('');
+    setHoursSuccess('');
+    setHoursOpen(true);
+  };
+
+  const closeHours = () => {
+    setHoursOpen(false);
+    setHoursError('');
   };
 
   // Jam efektif: hari yang dicentang "Sama dengan" mengikuti jam hari sumbernya.
@@ -200,6 +242,7 @@ export function ShiftSection() {
       const refreshed = await listBranchOperatingHours();
       setAllHours(refreshed);
       setHoursSuccess('Jam operasional cabang tersimpan.');
+      setHoursOpen(false);
     } catch (err) {
       setHoursError(err instanceof Error ? err.message : 'Gagal menyimpan jam operasional.');
     } finally {
@@ -209,8 +252,20 @@ export function ShiftSection() {
 
   return (
     <div className="space-y-4">
-      <form onSubmit={handleSubmit} className="card space-y-4">
-        <h2 className="text-sm font-bold text-slate-900">{form.id ? 'Edit Shift' : 'Tambah Shift'}</h2>
+      {success && <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{success}</p>}
+      {error && !shiftFormOpen && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+
+      <button type="button" className="btn-primary btn-sm w-full" onClick={openShiftCreate}>
+        <Plus className="h-4 w-4" /> Tambah Shift
+      </button>
+
+      <Modal
+        open={shiftFormOpen}
+        onClose={closeShiftForm}
+        title={form.id ? 'Edit Shift' : 'Tambah Shift'}
+        description="Atur jam kerja dan toleransi keterlambatan."
+      >
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <div>
           <label className="label" htmlFor="shift-name">Nama shift</label>
           <input id="shift-name" className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Shift Pagi" />
@@ -241,21 +296,19 @@ export function ShiftSection() {
           Jadikan shift default
         </label>
 
-        {error && <p className="error-text">{error}</p>}
-        {success && <p className="text-sm text-emerald-700">{success}</p>}
+          {error && <p className="error-text">{error}</p>}
 
-        <div className="flex gap-2">
-          <button type="submit" className="btn-primary btn-sm flex-1" disabled={saving}>
-            {saving ? <InlineSpinner /> : form.id ? <Pencil className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-            {form.id ? 'Simpan Perubahan' : 'Tambah Shift'}
-          </button>
-          {form.id && (
-            <button type="button" className="btn-secondary btn-sm" onClick={() => { setForm(EMPTY); setError(''); }}>
+          <div className="flex gap-2">
+            <button type="submit" className="btn-primary btn-sm flex-1" disabled={saving}>
+              {saving ? <InlineSpinner /> : form.id ? <Pencil className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+              {form.id ? 'Simpan Perubahan' : 'Tambah Shift'}
+            </button>
+            <button type="button" className="btn-secondary btn-sm" onClick={closeShiftForm} disabled={saving}>
               Batal
             </button>
-          )}
-        </div>
-      </form>
+          </div>
+        </form>
+      </Modal>
 
       {loading ? (
         <div className="skeleton h-20 w-full" />
@@ -275,16 +328,7 @@ export function ShiftSection() {
               <button
                 type="button"
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-all duration-150 active:scale-95"
-                onClick={() =>
-                  setForm({
-                    id: s.id,
-                    name: s.name,
-                    start_time: toHHMM(s.start_time),
-                    end_time: toHHMM(s.end_time),
-                    late_tolerance_minutes: s.late_tolerance_minutes,
-                    is_default: s.is_default
-                  })
-                }
+                onClick={() => openShiftEdit(s)}
                 aria-label="Edit shift"
               >
                 <Pencil className="h-4 w-4" />
@@ -294,14 +338,31 @@ export function ShiftSection() {
         </div>
       )}
 
-      <form onSubmit={handleSaveHours} className="card space-y-4" noValidate>
+      <div className="card space-y-3">
         <div>
           <h2 className="text-sm font-bold text-slate-900">Jam Operasional Cabang</h2>
           <p className="mt-1 text-xs text-slate-500">
-            Atur jam buka dan tutup untuk setiap hari. Setiap cabang punya jam operasional sendiri.
-            Centang &quot;Sama dengan&quot; agar tidak perlu mengetik ulang jam yang sama.
+            Atur jam buka dan tutup per hari untuk setiap cabang.
           </p>
         </div>
+        {hoursSuccess && (
+          <p className="flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
+            <Check className="mt-0.5 h-4 w-4 shrink-0" /> {hoursSuccess}
+          </p>
+        )}
+        <button type="button" className="btn-secondary btn-sm w-full" onClick={openHours}>
+          <Clock3 className="h-4 w-4" /> Atur Jam Operasional
+        </button>
+      </div>
+
+      <Modal
+        open={hoursOpen}
+        onClose={closeHours}
+        title="Jam Operasional Cabang"
+        description='Centang "Sama dengan" agar hari lain mengikuti jam yang sama.'
+        busy={hoursSaving}
+      >
+        <form onSubmit={handleSaveHours} className="space-y-4" noValidate>
 
         <div>
           <label className="label" htmlFor="hours-office">Lokasi / cabang</label>
@@ -409,18 +470,19 @@ export function ShiftSection() {
           </div>
         )}
 
-        {hoursError && <p className="error-text">{hoursError}</p>}
-        {hoursSuccess && (
-          <p className="flex items-start gap-2 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">
-            <Check className="mt-0.5 h-4 w-4 shrink-0" /> {hoursSuccess}
-          </p>
-        )}
+          {hoursError && <p className="error-text">{hoursError}</p>}
 
-        <button type="submit" className="btn-primary w-full" disabled={hoursSaving || hoursLoading || !selectedOffice}>
-          {hoursSaving ? <InlineSpinner /> : <Save className="h-5 w-5" />}
-          {hoursSaving ? 'Menyimpan...' : 'Simpan Jam Operasional'}
-        </button>
-      </form>
+          <div className="flex gap-2">
+            <button type="submit" className="btn-primary btn-sm flex-1" disabled={hoursSaving || hoursLoading || !selectedOffice}>
+              {hoursSaving ? <InlineSpinner /> : <Save className="h-4 w-4" />}
+              {hoursSaving ? 'Menyimpan...' : 'Simpan Jam Operasional'}
+            </button>
+            <button type="button" className="btn-secondary btn-sm" onClick={closeHours} disabled={hoursSaving}>
+              Batal
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

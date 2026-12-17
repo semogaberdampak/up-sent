@@ -3,6 +3,7 @@ import { CalendarOff, Plus, Trash2 } from 'lucide-react';
 import type { Holiday } from '@/types';
 import { addHoliday, deleteHoliday, listHolidays } from '@/lib/api';
 import { InlineSpinner } from '@/components/ui/Spinner';
+import { Modal } from '@/components/ui/Modal';
 
 export function HolidaySection() {
   const [list, setList] = useState<Holiday[]>([]);
@@ -12,6 +13,7 @@ export function HolidaySection() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [formOpen, setFormOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -40,6 +42,7 @@ export function HolidaySection() {
       setSuccess('Hari libur ditambahkan.');
       setDate('');
       setName('');
+      setFormOpen(false);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menambah hari libur.');
@@ -58,10 +61,28 @@ export function HolidaySection() {
     }
   };
 
+  const openForm = () => {
+    setError('');
+    setSuccess('');
+    setFormOpen(true);
+  };
+
+  const closeForm = () => {
+    setFormOpen(false);
+    setError('');
+  };
+
   return (
     <div className="space-y-4">
-      <form onSubmit={handleSubmit} className="card space-y-4">
-        <h2 className="text-sm font-bold text-slate-900">Tambah Hari Libur Nasional</h2>
+      {success && <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{success}</p>}
+      {error && !formOpen && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+
+      <button type="button" className="btn-primary btn-sm w-full" onClick={openForm}>
+        <Plus className="h-4 w-4" /> Tambah Hari Libur
+      </button>
+
+      <Modal open={formOpen} onClose={closeForm} title="Tambah Hari Libur" description="Hari libur nasional atau cuti bersama.">
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="label" htmlFor="hol-date">Tanggal</label>
@@ -72,13 +93,18 @@ export function HolidaySection() {
             <input id="hol-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Hari Raya" />
           </div>
         </div>
-        {error && <p className="error-text">{error}</p>}
-        {success && <p className="text-sm text-emerald-700">{success}</p>}
-        <button type="submit" className="btn-primary btn-sm w-full" disabled={saving}>
-          {saving ? <InlineSpinner /> : <Plus className="h-4 w-4" />}
-          {saving ? 'Menyimpan...' : 'Tambah Hari Libur'}
-        </button>
-      </form>
+          {error && <p className="error-text">{error}</p>}
+          <div className="flex gap-2">
+            <button type="submit" className="btn-primary btn-sm flex-1" disabled={saving}>
+              {saving ? <InlineSpinner /> : <Plus className="h-4 w-4" />}
+              {saving ? 'Menyimpan...' : 'Tambah Hari Libur'}
+            </button>
+            <button type="button" className="btn-secondary btn-sm" onClick={closeForm} disabled={saving}>
+              Batal
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       {loading ? (
         <div className="skeleton h-20 w-full" />

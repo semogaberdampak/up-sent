@@ -12,6 +12,7 @@ import {
   type EmployeeCreate
 } from '@/lib/api';
 import { InlineSpinner } from '@/components/ui/Spinner';
+import { Modal } from '@/components/ui/Modal';
 
 const ROLE_LABEL: Record<Role, string> = { employee: 'Karyawan', kabag: 'KABAG', hrd: 'HRD / Admin' };
 const PLACEMENT_LABEL = { pusat: 'Pusat', cabang: 'Cabang' } as const;
@@ -215,30 +216,21 @@ export function EmployeeSection() {
         </p>
       </div>
 
-      {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && !showForm && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {success && <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{success}</p>}
 
-      {!showForm && (
-        <button type="button" className="btn-primary btn-sm w-full" onClick={startCreate}>
-          <Plus className="h-4 w-4" /> Tambah Karyawan
-        </button>
-      )}
+      <button type="button" className="btn-primary btn-sm w-full" onClick={startCreate}>
+        <Plus className="h-4 w-4" /> Tambah Karyawan
+      </button>
 
-      {showForm && (
-        <form onSubmit={handleSubmit} className="card space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">
-              {creating ? 'Tambah Karyawan' : 'Edit Karyawan'}
-            </h2>
-            <button
-              type="button"
-              onClick={cancelForm}
-              className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-600"
-              aria-label="Tutup form"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+      <Modal
+        open={showForm}
+        onClose={cancelForm}
+        title={creating ? 'Tambah Karyawan' : 'Edit Karyawan'}
+        description={creating ? 'Buat akun karyawan baru.' : 'Ubah data karyawan.'}
+      >
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+          {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
 
           {creating && (
             <>
@@ -388,7 +380,7 @@ export function EmployeeSection() {
             {saving ? 'Menyimpan...' : creating ? 'Simpan Karyawan' : 'Simpan Perubahan'}
           </button>
         </form>
-      )}
+      </Modal>
 
       <div className="grid grid-cols-2 gap-2">
         <div>

@@ -6,7 +6,7 @@ import { createCorrectionRequest } from '@/lib/api';
 import { todayIso } from '@/lib/attendance';
 import { InlineSpinner } from '@/components/ui/Spinner';
 
-export function CorrectionForm({ profile }: { profile: Profile }) {
+export function CorrectionForm({ profile, onSuccess }: { profile: Profile; onSuccess?: (message: string) => void }) {
   const [correctionType, setCorrectionType] = useState<'check_in' | 'check_out'>('check_in');
   const [correctionDate, setCorrectionDate] = useState(todayIso());
   const [correctedTime, setCorrectedTime] = useState('08:00');
@@ -50,10 +50,12 @@ export function CorrectionForm({ profile }: { profile: Profile }) {
         reason,
         attachment: file
       });
-      setSuccess('Pengajuan koreksi presensi berhasil dikirim dan menunggu persetujuan.');
+      const message = 'Pengajuan koreksi presensi berhasil dikirim dan menunggu persetujuan.';
       setReason('');
       setFile(null);
       if (fileRef.current) fileRef.current.value = '';
+      if (onSuccess) onSuccess(message);
+      else setSuccess(message);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mengirim koreksi.');
     }

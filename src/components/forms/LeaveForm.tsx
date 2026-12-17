@@ -8,7 +8,7 @@ import { InlineSpinner } from '@/components/ui/Spinner';
 
 const CUTI_TYPES: LeaveType[] = ['cuti_tahunan', 'cuti_sakit', 'cuti_melahirkan', 'cuti_khusus'];
 
-export function LeaveForm({ profile }: { profile: Profile }) {
+export function LeaveForm({ profile, onSuccess }: { profile: Profile; onSuccess?: (message: string) => void }) {
   const today = todayIso();
   const [leaveType, setLeaveType] = useState<LeaveType>('cuti_tahunan');
   const [startDate, setStartDate] = useState(today);
@@ -64,11 +64,13 @@ export function LeaveForm({ profile }: { profile: Profile }) {
         reason,
         attachment: file
       });
-      setSuccess('Pengajuan cuti berhasil dikirim dan menunggu persetujuan KABAG.');
+      const message = 'Pengajuan cuti berhasil dikirim dan menunggu persetujuan KABAG.';
       setReason('');
       setFile(null);
       setHalfDay(false);
       if (fileRef.current) fileRef.current.value = '';
+      if (onSuccess) onSuccess(message);
+      else setSuccess(message);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mengirim pengajuan.');
     }

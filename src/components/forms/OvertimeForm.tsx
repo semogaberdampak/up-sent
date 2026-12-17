@@ -6,7 +6,7 @@ import { calcOvertimeMinutes, createOvertimeRequest } from '@/lib/api';
 import { todayIso } from '@/lib/attendance';
 import { InlineSpinner } from '@/components/ui/Spinner';
 
-export function OvertimeForm({ profile }: { profile: Profile }) {
+export function OvertimeForm({ profile, onSuccess }: { profile: Profile; onSuccess?: (message: string) => void }) {
   const [workDate, setWorkDate] = useState(todayIso());
   const [startTime, setStartTime] = useState('17:00');
   const [endTime, setEndTime] = useState('19:00');
@@ -55,8 +55,10 @@ export function OvertimeForm({ profile }: { profile: Profile }) {
         end_time: endTime,
         description
       });
-      setSuccess('Permintaan lembur berhasil dikirim dan menunggu persetujuan KABAG.');
+      const message = 'Permintaan lembur berhasil dikirim dan menunggu persetujuan KABAG.';
       setDescription('');
+      if (onSuccess) onSuccess(message);
+      else setSuccess(message);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mengirim permintaan lembur.');
     }

@@ -8,6 +8,7 @@ import type { RequestWithEmployee, ReviewPayload } from '@/types';
 import { CardSkeleton, InlineSpinner } from '@/components/ui/Spinner';
 import { RequestStatusBadge } from '@/components/ui/StatusBadge';
 import { TeamSection } from '@/components/approval/TeamSection';
+import { Modal } from '@/components/ui/Modal';
 
 type Tab = 'approval' | 'team';
 
@@ -46,6 +47,8 @@ export default function ApprovalPage() {
   }
 
   const items = itemsQuery.data ?? [];
+  const rejectingItem = rejectingId ? (items.find((i) => `${i.kind}-${i.id}` === rejectingId) ?? null) : null;
+  const rejectBusy = rejectingId !== null && busyId === rejectingId;
   const loading = itemsQuery.isPending;
   const queryError = itemsQuery.error
     ? itemsQuery.error instanceof Error
@@ -130,7 +133,7 @@ export default function ApprovalPage() {
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> {success}
             </p>
           )}
-          {shownError && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{shownError}</p>}
+          {shownError && !rejectingId && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{shownError}</p>}
 
           {loading ? (
             <>
@@ -147,7 +150,6 @@ export default function ApprovalPage() {
                 const key = `${item.kind}-${item.id}`;
                 const busy = busyId === key;
                 const raw = item.raw as { attachment_url?: string | null };
-                const isRejecting = rejectingId === key;
                 return (
                   <div key={key} className="card p-4">
                     <div className="flex items-start justify-between gap-2">
@@ -195,7 +197,7 @@ export default function ApprovalPage() {
                         disabled={busy}
                         onClick={() => void act(item, 'approve')}
                       >
-                        {busy && !isRejecting ? <InlineSpinner /> : <CheckCircle2 className="h-4 w-4" />}
+                        {busy ? <InlineSpinner /> : <CheckCircle2 className="h-4 w-4" />}
                         Setujui
                       </button>
                       <button
@@ -203,7 +205,7 @@ export default function ApprovalPage() {
                         className="btn-danger btn-sm flex-1"
                         disabled={busy}
                         onClick={() => {
-                          setRejectingId(isRejecting ? null : key);
+                          setRejectingId(key);
                           setRejectReason('');
                           setError('');
                         }}
@@ -212,40 +214,6 @@ export default function ApprovalPage() {
                       </button>
                     </div>
 
-                    {isRejecting && (
-                      <div className="mt-3 space-y-2 rounded-xl bg-red-50 p-3">
-                        <label className="label" htmlFor={`reason-${key}`}>
-                          Alasan penolakan
-                        </label>
-                        <textarea
-                          id={`reason-${key}`}
-                          className="input"
-                          placeholder="Tulis alasan penolakan..."
-                          value={rejectReason}
-                          onChange={(e) => setRejectReason(e.target.value)}
-                          autoFocus
-                        />
-                        <div className="flex gap-2">
-                          <button
-                            type="button"
-                            className="btn-danger btn-sm flex-1"
-                            disabled={busy}
-                            onClick={() => void submitReject(item)}
-                          >
-                            {busy ? <InlineSpinner /> : null}
-                            Kirim Penolakan
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-secondary btn-sm"
-                            disabled={busy}
-                            onClick={() => setRejectingId(null)}
-                          >
-                            Batal
-                          </button>
-                        </div>
-                      </div>
-                    )}
                   </div>
                 );
               })}
@@ -253,6 +221,62 @@ export default function ApprovalPage() {
           )}
         </div>
       )}
+
+      <Modal
+        open={rejectingId !== null}
+        onClose={() => {
+          setRejectingId(null);
+          setRejectReason('');
+          setError('');
+        }}
+        title="Tolak Pengajuan"
+        description={rejectingItem ? `${rejectingItem.label} • ${rejectingItem.employee_name}` : undefined}
+        size="sm"
+        busy={rejectBusy}
+      >
+        <div className="space-y-3">
+          {rejectingItem && <p className="text-sm leading-relaxed text-slate-600">{rejectingItem.detail}</p>}
+          <div>
+            <label className="label" htmlFor="reject-reason">
+              Alasan penolakan
+            </label>
+            <textarea
+              id="reject-reason"
+              className="input"
+              placeholder="Tulis alasan penolakan..."
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              autoFocus
+            />
+          </div>
+          {error && <p className="error-text">{error}</p>}
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className="btn-danger btn-sm flex-1"
+              disabled={rejectBusy}
+              onClick={() => {
+                if (rejectingItem) void submitReject(rejectingItem);
+              }}
+            >
+              {rejectBusy ? <InlineSpinner /> : <XCircle className="h-4 w-4" />}
+              Kirim Penolakan
+            </button>
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              disabled={rejectBusy}
+              onClick={() => {
+                setRejectingId(null);
+                setRejectReason('');
+                setError('');
+              }}
+            >
+              Batal
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

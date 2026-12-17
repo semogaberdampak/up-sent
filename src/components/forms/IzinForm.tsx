@@ -8,7 +8,7 @@ import { InlineSpinner } from '@/components/ui/Spinner';
 
 const IZIN_TYPES: LeaveType[] = ['izin_terlambat', 'izin_pulang_awal', 'izin_keperluan'];
 
-export function IzinForm({ profile }: { profile: Profile }) {
+export function IzinForm({ profile, onSuccess }: { profile: Profile; onSuccess?: (message: string) => void }) {
   const today = todayIso();
   const [leaveType, setLeaveType] = useState<LeaveType>('izin_terlambat');
   const [startDate, setStartDate] = useState(today);
@@ -57,11 +57,13 @@ export function IzinForm({ profile }: { profile: Profile }) {
         reason,
         attachment: file
       });
-      setSuccess('Pengajuan izin berhasil dikirim dan menunggu persetujuan.');
+      const message = 'Pengajuan izin berhasil dikirim dan menunggu persetujuan.';
       setReason('');
       setHalfDay(false);
       setFile(null);
       if (fileRef.current) fileRef.current.value = '';
+      if (onSuccess) onSuccess(message);
+      else setSuccess(message);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mengirim pengajuan.');
     }

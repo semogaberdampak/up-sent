@@ -2,7 +2,7 @@
 // Format: x.x.x(huruf), contoh 0.0.1a.
 // - Perubahan kecil: naikkan huruf (0.0.1a -> 0.0.1b).
 // - Perubahan besar: naikkan digit kedua, reset digit ketiga dan huruf (0.0.1a -> 0.1.0a).
-export const APP_VERSION = '0.0.1i';
+export const APP_VERSION = '0.0.1j';
 
 // Repo GitHub tempat APK rilis diunggah (owner/nama-repo). Bisa diubah lewat .env.
 export const UPDATE_REPO = (import.meta.env.VITE_UPDATE_REPO || 'semogaberdampak/up-sent').trim();
