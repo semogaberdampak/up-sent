@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, ChevronRight, Clock3, Megaphone, PartyPopper, ClipboardCheck } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchApprovalRequests, fetchHomeData, type HomeData } from '@/lib/api';
-import { useApprovalRealtime } from '@/hooks/useRealtimeInvalidation';
+import { useApprovalRealtime, useRealtimeInvalidation } from '@/hooks/useRealtimeInvalidation';
 import { STATUS_CLASS, STATUS_LABEL, todayIso } from '@/lib/attendance';
 import { AbsenPanel } from '@/components/attendance/AbsenPanel';
 import { CardSkeleton } from '@/components/ui/Spinner';
@@ -21,8 +21,28 @@ export default function DashboardPage() {
   const { profile } = useAuth();
   const queryClient = useQueryClient();
 
+  const homeQueryKey = useMemo(
+    () =>
+      [
+        'home',
+        profile?.id,
+        profile?.office_location_id,
+        profile?.placement_type,
+        profile?.department_id,
+        profile?.section,
+        profile?.position
+      ] as const,
+    [
+      profile?.id,
+      profile?.office_location_id,
+      profile?.placement_type,
+      profile?.department_id,
+      profile?.section,
+      profile?.position
+    ]
+  );
   const homeQuery = useQuery({
-    queryKey: ['home', profile?.id],
+    queryKey: homeQueryKey,
     queryFn: () => fetchHomeData(profile!),
     enabled: !!profile
   });
@@ -34,6 +54,18 @@ export default function DashboardPage() {
   // Badge jumlah pengajuan menunggu ikut berubah saat ada pengajuan baru (mode Supabase).
   useApprovalRealtime(!!profile && profile.role !== 'employee');
 
+  // Perubahan shift, aturan shift, lokasi, atau profil memuat ulang data presensi otomatis.
+  const homeRealtimeTables = useMemo(
+    () => [
+      { table: 'shifts' },
+      { table: 'shift_rules' },
+      { table: 'office_locations' },
+      ...(profile ? [{ table: 'profiles', filter: `id=eq.${profile.id}` }] : [])
+    ],
+    [profile?.id]
+  );
+  useRealtimeInvalidation(homeQueryKey, homeRealtimeTables, !!profile);
+
   const data = homeQuery.data ?? null;
   const loading = homeQuery.isPending;
   const error = homeQuery.error
@@ -44,7 +76,7 @@ export default function DashboardPage() {
   const pendingCount = profile?.role !== 'employee' && pendingQuery.data ? pendingQuery.data.length : null;
 
   const handleAttendanceUpdated = (updated: Attendance) => {
-    queryClient.setQueryData<HomeData>(['home', profile?.id], (prev) => {
+    queryClient.setQueryData<HomeData>(homeQueryKey, (prev) => {
       if (!prev) return prev;
       const others = prev.attendances.filter((a) => a.id !== updated.id);
       return {
@@ -78,7 +110,8 @@ export default function DashboardPage() {
           </p>
           <h1 className="text-xl font-bold text-slate-900">{profile.full_name}</h1>
           <p className="text-xs text-slate-500">
-            {profile.department?.name || '-'} • {profile.position || 'Karyawan'} •{' '}
+            {profile.department?.name || '-'}{profile.section ? ` / ${profile.section}` : ''} •{' '}
+            {profile.position || 'Karyawan'} •{' '}
             {profile.placement_type === 'cabang' ? 'Cabang' : 'Pusat'}
             {profile.office_location?.name ? ` - ${profile.office_location.name}` : ''}
           </p>

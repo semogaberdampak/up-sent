@@ -5,7 +5,8 @@ import type {
   OfficeLocation,
   Profile,
   Role,
-  Shift
+  Shift,
+  ShiftRule
 } from '@/types';
 import { supabase, isSupabaseEnabled } from '@/lib/supabase';
 import { loadDb, saveDb, newId } from '@/lib/demoStore';
@@ -17,6 +18,7 @@ import {
   PAGE_SIZE,
   PROFILE_SELECT,
   SHIFT_COLUMNS,
+  SHIFT_RULE_COLUMNS,
   withDepartment
 } from './shared';
 
@@ -58,6 +60,7 @@ export async function listEmployeesPage(page = 0, pageSize = PAGE_SIZE): Promise
 export interface EmployeeUpdate {
   role: Role;
   department_id: string | null;
+  section: string | null;
   placement_type: 'pusat' | 'cabang';
   office_location_id: string | null;
   position: string;
@@ -110,6 +113,7 @@ export async function createEmployee(input: EmployeeCreate): Promise<void> {
         password: input.password,
         role: input.role,
         department_id: input.department_id,
+        section: input.section?.trim() || null,
         placement_type: input.placement_type,
         office_location_id: input.office_location_id,
         position: input.position.trim(),
@@ -153,6 +157,7 @@ export async function createEmployee(input: EmployeeCreate): Promise<void> {
     email,
     role: input.role,
     department_id: input.department_id,
+    section: input.section?.trim() || null,
     placement_type: input.placement_type,
     office_location_id: input.office_location_id,
     position: input.position.trim(),
@@ -373,9 +378,106 @@ export async function saveBranchOperatingHours(
   saveDb(db);
 }
 
+export async function listShiftRules(): Promise<ShiftRule[]> {
+  if (isSupabaseEnabled && supabase) {
+    const { data, error } = await supabase
+      .from('shift_rules')
+      .select(SHIFT_RULE_COLUMNS)
+      .order('updated_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data as ShiftRule[]) ?? [];
+  }
+  return [...(loadDb().shiftRules ?? [])].sort((a, b) =>
+    (b.updated_at ?? '').localeCompare(a.updated_at ?? '')
+  );
+}
+
+export type ShiftRuleInput = {
+  id?: string;
+  shift_id: string;
+  department_id: string | null;
+  section: string | null;
+  position: string | null;
+};
+
+function normalizeShiftRule(input: ShiftRuleInput): ShiftRuleInput {
+  const cleaned: ShiftRuleInput = {
+    ...input,
+    department_id: input.department_id || null,
+    section: input.section?.trim() || null,
+    position: input.position?.trim() || null
+  };
+  if (!cleaned.shift_id) throw new Error('Pilih shift untuk aturan ini.');
+  if (!cleaned.department_id && !cleaned.section && !cleaned.position) {
+    throw new Error('Isi minimal satu: divisi, bagian, atau jabatan.');
+  }
+  return cleaned;
+}
+
+export async function saveShiftRule(input: ShiftRuleInput): Promise<void> {
+  const payload = normalizeShiftRule(input);
+  if (isSupabaseEnabled && supabase) {
+    const row = {
+      shift_id: payload.shift_id,
+      department_id: payload.department_id,
+      section: payload.section,
+      position: payload.position,
+      updated_at: new Date().toISOString()
+    };
+    const { error } = payload.id
+      ? await supabase.from('shift_rules').update(row).eq('id', payload.id)
+      : await supabase.from('shift_rules').insert(row);
+    if (error) throw new Error(error.message);
+    return;
+  }
+  const db = loadDb();
+  if (!Array.isArray(db.shiftRules)) db.shiftRules = [];
+  if (payload.id) {
+    const idx = db.shiftRules.findIndex((r) => r.id === payload.id);
+    if (idx >= 0) {
+      db.shiftRules[idx] = {
+        ...db.shiftRules[idx],
+        shift_id: payload.shift_id,
+        department_id: payload.department_id,
+        section: payload.section,
+        position: payload.position,
+        updated_at: new Date().toISOString()
+      };
+    }
+  } else {
+    db.shiftRules.push({
+      id: newId('rule'),
+      shift_id: payload.shift_id,
+      department_id: payload.department_id,
+      section: payload.section,
+      position: payload.position,
+      updated_at: new Date().toISOString()
+    });
+  }
+  saveDb(db);
+}
+
+export async function deleteShiftRule(id: string): Promise<void> {
+  if (isSupabaseEnabled && supabase) {
+    const { error } = await supabase.from('shift_rules').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+    return;
+  }
+  const db = loadDb();
+  db.shiftRules = (db.shiftRules ?? []).filter((r) => r.id !== id);
+  saveDb(db);
+}
+
 export async function saveShift(input: Omit<Shift, 'id'> & { id?: string }): Promise<void> {
   if (!input.name.trim()) throw new Error('Nama shift wajib diisi.');
   if (isSupabaseEnabled && supabase) {
+    if (input.is_default) {
+      const clear = await supabase
+        .from('shifts')
+        .update({ is_default: false })
+        .neq('id', input.id ?? '00000000-0000-0000-0000-000000000000');
+      if (clear.error) throw new Error(clear.error.message);
+    }
     const { error } = input.id
       ? await supabase.from('shifts').update(input).eq('id', input.id)
       : await supabase.from('shifts').insert(input);
@@ -383,6 +485,7 @@ export async function saveShift(input: Omit<Shift, 'id'> & { id?: string }): Pro
     return;
   }
   const db = loadDb();
+  if (input.is_default) db.shifts = db.shifts.map((s) => ({ ...s, is_default: false }));
   if (input.id) {
     const idx = db.shifts.findIndex((s) => s.id === input.id);
     if (idx >= 0) db.shifts[idx] = { ...input, id: input.id };

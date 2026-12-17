@@ -11,6 +11,7 @@ import {
   updateEmployee,
   type EmployeeCreate
 } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
 import { InlineSpinner } from '@/components/ui/Spinner';
 import { Modal } from '@/components/ui/Modal';
 
@@ -23,6 +24,7 @@ const EMPTY_FORM: EmployeeCreate = {
   password: '',
   role: 'employee',
   department_id: null,
+  section: '',
   placement_type: 'pusat',
   office_location_id: null,
   position: '',
@@ -31,6 +33,7 @@ const EMPTY_FORM: EmployeeCreate = {
 };
 
 export function EmployeeSection() {
+  const { refresh: refreshAuth } = useAuth();
   const [employees, setEmployees] = useState<Profile[]>([]);
   const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
   const [offices, setOffices] = useState<OfficeLocation[]>([]);
@@ -112,6 +115,7 @@ export function EmployeeSection() {
       password: '',
       role: p.role,
       department_id: p.department_id ?? null,
+      section: p.section ?? '',
       placement_type: placement,
       office_location_id: p.office_location_id ?? firstOfficeFor(placement),
       position: p.position ?? '',
@@ -163,6 +167,7 @@ export function EmployeeSection() {
         await updateEmployee(editingId, {
           role: payload.role,
           department_id: payload.department_id,
+          section: payload.section?.trim() || null,
           placement_type: payload.placement_type,
           office_location_id: payload.office_location_id,
           position: payload.position,
@@ -173,7 +178,7 @@ export function EmployeeSection() {
       }
       setEditingId(null);
       setCreating(false);
-      await load();
+      await Promise.all([load(), refreshAuth()]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan data karyawan.');
     } finally {
@@ -301,6 +306,20 @@ export function EmployeeSection() {
                 ))}
               </select>
             </div>
+          </div>
+
+          <div>
+            <label className="label" htmlFor="emp-section">Bagian</label>
+            <input
+              id="emp-section"
+              className="input"
+              value={form.section ?? ''}
+              onChange={(e) => setForm({ ...form, section: e.target.value })}
+              placeholder="Contoh: Akuntansi, Tata Usaha"
+            />
+            <p className="mt-1 text-[11px] text-slate-500">
+              Dipakai untuk alokasi shift otomatis bersama divisi dan jabatan.
+            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -438,7 +457,8 @@ export function EmployeeSection() {
                         {ROLE_LABEL[p.role]} • {PLACEMENT_LABEL[placement]} • {officeName}
                       </p>
                       <p className="truncate text-xs text-slate-500">
-                        Divisi {p.department?.name || '-'} • {p.position || '-'}
+                        Divisi {p.department?.name || '-'}
+                        {p.section ? ` / ${p.section}` : ''} • {p.position || '-'}
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-500">
                         sisa cuti {p.leave_quota} hari •{' '}

@@ -76,6 +76,7 @@ Deno.serve(async (req) => {
     const placement = String(body.placement_type ?? 'pusat');
     const officeId = body.office_location_id ? String(body.office_location_id) : null;
     const departmentId = body.department_id ? String(body.department_id) : null;
+    const section = String(body.section ?? '').trim() || null;
     const position = String(body.position ?? '').trim();
     const leaveQuota = Number(body.leave_quota ?? 12);
     const isActive = body.is_active !== false;
@@ -118,6 +119,7 @@ Deno.serve(async (req) => {
         email,
         role,
         department_id: departmentId,
+        section,
         placement_type: placement,
         office_location_id: officeId,
         position,

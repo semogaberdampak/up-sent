@@ -22,8 +22,10 @@ export const BRANCH_HOURS_COLUMNS = 'id, office_location_id, day_of_week, is_clo
 export const HOLIDAY_COLUMNS = 'id, holiday_date, name, is_active';
 export const ANNOUNCEMENT_COLUMNS = 'id, title, content, target_role, is_active, created_at';
 
+export const SHIFT_RULE_COLUMNS = 'id, shift_id, department_id, section, position, updated_at';
+
 export const PROFILE_COLUMNS =
-  'id, full_name, email, role, department_id, placement_type, office_location_id, position, phone, leave_quota, is_active';
+  'id, full_name, email, role, department_id, section, placement_type, office_location_id, position, phone, leave_quota, is_active';
 
 export const PROFILE_SELECT =
   `${PROFILE_COLUMNS}, ` +

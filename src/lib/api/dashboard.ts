@@ -5,7 +5,8 @@ import type {
   Holiday,
   OfficeLocation,
   Profile,
-  Shift
+  Shift,
+  ShiftRule
 } from '@/types';
 import { supabase, isSupabaseEnabled } from '@/lib/supabase';
 import { loadDb } from '@/lib/demoStore';
@@ -17,8 +18,10 @@ import {
   HOLIDAY_COLUMNS,
   OFFICE_COLUMNS,
   SHIFT_COLUMNS,
+  SHIFT_RULE_COLUMNS,
   pickOfficeForProfile
 } from './shared';
+import { resolveShiftForProfile } from '@/lib/shift';
 
 /* ---------------- HOME / DASHBOARD ---------------- */
 
@@ -36,14 +39,10 @@ export async function fetchHomeData(profile: Profile): Promise<HomeData> {
   const today = todayIso();
 
   if (isSupabaseEnabled && supabase) {
-    const [officeRes, shiftRes, hoursRes, todayRes, annRes, holRes, attRes] = await Promise.all([
+    const [officeRes, shiftRes, rulesRes, hoursRes, todayRes, annRes, holRes, attRes] = await Promise.all([
       supabase.from('office_locations').select(OFFICE_COLUMNS).eq('is_active', true).order('created_at'),
-      supabase
-        .from('shifts')
-        .select(SHIFT_COLUMNS)
-        .order('is_default', { ascending: false })
-        .limit(1)
-        .maybeSingle(),
+      supabase.from('shifts').select(SHIFT_COLUMNS).order('is_default', { ascending: false }),
+      supabase.from('shift_rules').select(SHIFT_RULE_COLUMNS),
       supabase.from('branch_operating_hours').select(BRANCH_HOURS_COLUMNS),
       supabase
         .from('attendances')
@@ -70,6 +69,7 @@ export async function fetchHomeData(profile: Profile): Promise<HomeData> {
     const firstError =
       officeRes.error ||
       shiftRes.error ||
+      rulesRes.error ||
       hoursRes.error ||
       todayRes.error ||
       annRes.error ||
@@ -86,7 +86,11 @@ export async function fetchHomeData(profile: Profile): Promise<HomeData> {
 
     return {
       office,
-      shift: (shiftRes.data as Shift | null) ?? null,
+      shift: resolveShiftForProfile(
+        profile,
+        (shiftRes.data as Shift[]) ?? [],
+        (rulesRes.data as ShiftRule[]) ?? []
+      ),
       branchHoursToday: branchHours,
       todayAttendance: (todayRes.data as Attendance | null) ?? null,
       announcements: (annRes.data as Announcement[]) ?? [],
@@ -104,7 +108,7 @@ export async function fetchHomeData(profile: Profile): Promise<HomeData> {
     ) ?? null;
   return {
     office,
-    shift: db.shifts.find((s) => s.is_default) ?? db.shifts[0] ?? null,
+    shift: resolveShiftForProfile(profile, db.shifts, db.shiftRules ?? []),
     branchHoursToday: branchHours,
     todayAttendance:
       db.attendances.find((a) => a.employee_id === profile.id && a.attendance_date === today) ?? null,

@@ -35,6 +35,7 @@ export interface Profile {
   email?: string | null;
   role: Role;
   department_id?: string | null;
+  section?: string | null;
   placement_type?: PlacementType;
   office_location_id?: string | null;
   position?: string | null;
@@ -52,6 +53,15 @@ export interface Shift {
   end_time: string;
   late_tolerance_minutes: number;
   is_default: boolean;
+}
+
+export interface ShiftRule {
+  id: string;
+  shift_id: string;
+  department_id?: string | null;
+  section?: string | null;
+  position?: string | null;
+  updated_at?: string;
 }
 
 export interface BranchOperatingHour {

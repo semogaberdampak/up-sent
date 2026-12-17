@@ -10,7 +10,8 @@ import type {
   OfficeLocation,
   OvertimeRequest,
   Profile,
-  Shift
+  Shift,
+  ShiftRule
 } from '@/types';
 import {
   calcEarlyLeaveMinutes,
@@ -26,6 +27,7 @@ export interface DemoDb {
   departments: Department[];
   profiles: Profile[];
   shifts: Shift[];
+  shiftRules: ShiftRule[];
   officeLocations: OfficeLocation[];
   branchOperatingHours: BranchOperatingHour[];
   attendances: Attendance[];
@@ -73,6 +75,7 @@ function seedDb(): DemoDb {
       email: 'budi@demo.local',
       role: 'employee',
       department_id: deptUmum.id,
+      section: 'Tata Usaha',
       placement_type: 'pusat',
       office_location_id: 'office-pusat',
       position: 'Staf Administrasi',
@@ -112,6 +115,7 @@ function seedDb(): DemoDb {
       email: 'rina@demo.local',
       role: 'employee',
       department_id: deptKeu.id,
+      section: 'Akuntansi',
       placement_type: 'cabang',
       office_location_id: 'office-cabang-bandung',
       position: 'Staf Keuangan',
@@ -122,7 +126,20 @@ function seedDb(): DemoDb {
   ];
 
   const shifts: Shift[] = [
-    { id: 'shift-reguler', name: 'Shift Reguler', start_time: '08:00:00', end_time: '17:00:00', late_tolerance_minutes: 15, is_default: true }
+    { id: 'shift-reguler', name: 'Shift Reguler', start_time: '08:00:00', end_time: '17:00:00', late_tolerance_minutes: 15, is_default: true },
+    { id: 'shift-pagi', name: 'Shift Pagi', start_time: '07:00:00', end_time: '16:00:00', late_tolerance_minutes: 15, is_default: false }
+  ];
+
+  // Alokasi shift otomatis: Divisi Keuangan + Bagian Akuntansi -> Shift Pagi.
+  const shiftRules: ShiftRule[] = [
+    {
+      id: 'rule-seed-1',
+      shift_id: 'shift-pagi',
+      department_id: deptKeu.id,
+      section: 'Akuntansi',
+      position: null,
+      updated_at: now.toISOString()
+    }
   ];
 
   const officeLocations: OfficeLocation[] = [
@@ -314,6 +331,7 @@ function seedDb(): DemoDb {
     departments: [deptUmum, deptKeu, deptOps],
     profiles,
     shifts,
+    shiftRules,
     officeLocations,
     branchOperatingHours,
     attendances: filtered,
@@ -329,6 +347,10 @@ function normalizeDb(db: DemoDb): DemoDb {
   let changed = false;
   if (!Array.isArray(db.branchOperatingHours)) {
     db.branchOperatingHours = [];
+    changed = true;
+  }
+  if (!Array.isArray(db.shiftRules)) {
+    db.shiftRules = [];
     changed = true;
   }
   if (!Array.isArray(db.officeLocations)) db.officeLocations = [];
@@ -371,6 +393,9 @@ export function loadDb(): DemoDb {
 export function saveDb(db: DemoDb): void {
   try {
     localStorage.setItem(DB_KEY, JSON.stringify(db));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('presensi-demo-updated'));
+    }
   } catch {
     // storage penuh: abaikan pada mode demo
   }

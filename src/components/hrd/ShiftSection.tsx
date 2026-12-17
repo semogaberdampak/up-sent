@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Check, Clock3, Pencil, Plus, Save } from 'lucide-react';
-import type { BranchOperatingHour, OfficeLocation, Shift } from '@/types';
+import { Check, Clock3, Pencil, Plus, Save, Trash2, Workflow } from 'lucide-react';
+import type { BranchOperatingHour, OfficeLocation, Shift, ShiftRule } from '@/types';
 import {
+  deleteShiftRule,
   listBranchOperatingHours,
+  listDepartments,
   listOfficeLocations,
+  listShiftRules,
   listShifts,
   saveBranchOperatingHours,
-  saveShift
+  saveShift,
+  saveShiftRule,
+  type ShiftRuleInput
 } from '@/lib/api';
 import { InlineSpinner } from '@/components/ui/Spinner';
 import { Modal } from '@/components/ui/Modal';
@@ -63,6 +68,13 @@ function rowsForOffice(officeId: string, saved: BranchOperatingHour[]): DayRow[]
 
 const NO_FOLLOW: (number | null)[] = Array.from({ length: 7 }, () => null);
 
+const EMPTY_RULE: ShiftRuleInput = {
+  shift_id: '',
+  department_id: null,
+  section: null,
+  position: null
+};
+
 export function ShiftSection() {
   const [list, setList] = useState<Shift[]>([]);
   const [form, setForm] = useState<ShiftForm>(EMPTY);
@@ -83,18 +95,31 @@ export function ShiftSection() {
   const [hoursSuccess, setHoursSuccess] = useState('');
   const [hoursOpen, setHoursOpen] = useState(false);
 
+  const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
+  const [rules, setRules] = useState<ShiftRule[]>([]);
+  const [ruleForm, setRuleForm] = useState<ShiftRuleInput>(EMPTY_RULE);
+  const [ruleFormOpen, setRuleFormOpen] = useState(false);
+  const [ruleSaving, setRuleSaving] = useState(false);
+  const [ruleError, setRuleError] = useState('');
+  const [deletingRule, setDeletingRule] = useState<ShiftRule | null>(null);
+  const [ruleDeleting, setRuleDeleting] = useState(false);
+
   const load = useCallback(async () => {
     setLoading(true);
     setHoursLoading(true);
     try {
-      const [shifts, officesData, hoursData] = await Promise.all([
+      const [shifts, officesData, hoursData, depts, ruleData] = await Promise.all([
         listShifts(),
         listOfficeLocations(),
-        listBranchOperatingHours()
+        listBranchOperatingHours(),
+        listDepartments(),
+        listShiftRules()
       ]);
       setList(shifts);
       setOffices(officesData);
       setAllHours(hoursData);
+      setDepartments(depts);
+      setRules(ruleData);
       setSelectedOffice((current) => {
         if (current && officesData.some((o) => o.id === current)) return current;
         return officesData.find((o) => o.category === 'cabang')?.id ?? officesData[0]?.id ?? '';
@@ -172,10 +197,87 @@ export function ShiftSection() {
     setError('');
   };
 
+  const openRuleCreate = () => {
+    setRuleForm({
+      ...EMPTY_RULE,
+      shift_id: list.find((s) => s.is_default)?.id ?? list[0]?.id ?? ''
+    });
+    setRuleError('');
+    setSuccess('');
+    setRuleFormOpen(true);
+  };
+
+  const openRuleEdit = (rule: ShiftRule) => {
+    setRuleForm({
+      id: rule.id,
+      shift_id: rule.shift_id,
+      department_id: rule.department_id ?? null,
+      section: rule.section ?? null,
+      position: rule.position ?? null
+    });
+    setRuleError('');
+    setSuccess('');
+    setRuleFormOpen(true);
+  };
+
+  const closeRuleForm = () => {
+    setRuleFormOpen(false);
+    setRuleError('');
+  };
+
+  const handleSaveRule = async (e: FormEvent) => {
+    e.preventDefault();
+    setRuleError('');
+    setSuccess('');
+    setRuleSaving(true);
+    try {
+      await saveShiftRule(ruleForm);
+      setSuccess(ruleForm.id ? 'Aturan alokasi shift diperbarui.' : 'Aturan alokasi shift ditambahkan.');
+      setRuleFormOpen(false);
+      setRules(await listShiftRules());
+    } catch (err) {
+      setRuleError(err instanceof Error ? err.message : 'Gagal menyimpan aturan shift.');
+    } finally {
+      setRuleSaving(false);
+    }
+  };
+
+  const handleDeleteRule = async () => {
+    if (!deletingRule) return;
+    setRuleDeleting(true);
+    setRuleError('');
+    setSuccess('');
+    try {
+      await deleteShiftRule(deletingRule.id);
+      setDeletingRule(null);
+      setSuccess('Aturan alokasi shift dihapus.');
+      setRules(await listShiftRules());
+    } catch (err) {
+      setRuleError(err instanceof Error ? err.message : 'Gagal menghapus aturan shift.');
+    } finally {
+      setRuleDeleting(false);
+    }
+  };
+
+  const ruleSummary = (rule: ShiftRule): string => {
+    const parts: string[] = [];
+    const dept = departments.find((d) => d.id === rule.department_id);
+    if (dept) parts.push(`Divisi ${dept.name}`);
+    if (rule.section) parts.push(`Bagian ${rule.section}`);
+    if (rule.position) parts.push(`Jabatan ${rule.position}`);
+    return parts.length > 0 ? parts.join(' • ') : 'Semua karyawan';
+  };
+
   const openHours = () => {
     setHoursError('');
     setHoursSuccess('');
     setHoursOpen(true);
+  };
+
+  // Saat modal hapus dibuka, bersihkan error aturan dari percobaan sebelumnya.
+  const askDeleteRule = (rule: ShiftRule) => {
+    setRuleError('');
+    setDeletingRule(rule);
   };
 
   const closeHours = () => {
@@ -253,7 +355,9 @@ export function ShiftSection() {
   return (
     <div className="space-y-4">
       {success && <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{success}</p>}
-      {error && !shiftFormOpen && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && !shiftFormOpen && !ruleFormOpen && !deletingRule && !hoursOpen && (
+        <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>
+      )}
 
       <button type="button" className="btn-primary btn-sm w-full" onClick={openShiftCreate}>
         <Plus className="h-4 w-4" /> Tambah Shift
@@ -337,6 +441,180 @@ export function ShiftSection() {
           ))}
         </div>
       )}
+
+      <div className="card space-y-3">
+        <div>
+          <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+            <Workflow className="h-4 w-4 text-brand-700" /> Alokasi Shift Otomatis
+          </h2>
+          <p className="mt-1 text-xs text-slate-500">
+            Shift karyawan dipilih otomatis dari divisi, bagian, dan jabatan. Aturan paling spesifik dipakai lebih dulu;
+            jika tidak ada yang cocok, dipakai shift default.
+          </p>
+        </div>
+        <button type="button" className="btn-secondary btn-sm w-full" onClick={openRuleCreate} disabled={list.length === 0}>
+          <Plus className="h-4 w-4" /> Tambah Aturan Shift
+        </button>
+        {list.length === 0 && (
+          <p className="text-xs text-amber-700">Buat minimal satu shift sebelum menambah aturan.</p>
+        )}
+        {rules.length === 0 ? (
+          <p className="text-xs text-slate-500">Belum ada aturan. Semua karyawan memakai shift default.</p>
+        ) : (
+          <div className="space-y-2">
+            {rules.map((rule) => {
+              const shift = list.find((s) => s.id === rule.shift_id);
+              return (
+                <div key={rule.id} className="flex items-start justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900">
+                      {shift ? shift.name : 'Shift tidak ditemukan'}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-600">{ruleSummary(rule)}</p>
+                    {shift && (
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        {toHHMM(shift.start_time)} – {toHHMM(shift.end_time)} • toleransi {shift.late_tolerance_minutes} menit
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 gap-1">
+                    <button
+                      type="button"
+                      className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-all duration-150 active:scale-95"
+                      onClick={() => openRuleEdit(rule)}
+                      aria-label="Edit aturan shift"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      className="flex h-10 w-10 items-center justify-center rounded-lg border border-red-200 text-red-600 transition-all duration-150 active:scale-95"
+                      onClick={() => askDeleteRule(rule)}
+                      aria-label="Hapus aturan shift"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <Modal
+        open={ruleFormOpen}
+        onClose={() => {
+          if (!ruleSaving) closeRuleForm();
+        }}
+        title={ruleForm.id ? 'Edit Aturan Shift' : 'Tambah Aturan Shift'}
+        description="Pilih shift dan syarat divisi, bagian, atau jabatan."
+        size="sm"
+        busy={ruleSaving}
+      >
+        <form onSubmit={handleSaveRule} className="space-y-4" noValidate>
+          <div>
+            <label className="label" htmlFor="rule-shift">Shift</label>
+            <select
+              id="rule-shift"
+              className="input"
+              value={ruleForm.shift_id}
+              onChange={(e) => setRuleForm({ ...ruleForm, shift_id: e.target.value })}
+            >
+              <option value="">- Pilih shift -</option>
+              {list.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({toHHMM(s.start_time)}–{toHHMM(s.end_time)})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="rule-dept">Divisi</label>
+            <select
+              id="rule-dept"
+              className="input"
+              value={ruleForm.department_id ?? ''}
+              onChange={(e) => setRuleForm({ ...ruleForm, department_id: e.target.value || null })}
+            >
+              <option value="">Semua divisi</option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="rule-section">Bagian</label>
+            <input
+              id="rule-section"
+              className="input"
+              value={ruleForm.section ?? ''}
+              onChange={(e) => setRuleForm({ ...ruleForm, section: e.target.value || null })}
+              placeholder="Kosongkan = semua bagian"
+            />
+          </div>
+          <div>
+            <label className="label" htmlFor="rule-position">Jabatan</label>
+            <input
+              id="rule-position"
+              className="input"
+              value={ruleForm.position ?? ''}
+              onChange={(e) => setRuleForm({ ...ruleForm, position: e.target.value || null })}
+              placeholder="Kosongkan = semua jabatan"
+            />
+          </div>
+          <p className="text-[11px] text-slate-500">
+            Isi minimal satu syarat. Semakin banyak syarat yang cocok, semakin diprioritaskan.
+          </p>
+          {ruleError && <p className="error-text">{ruleError}</p>}
+          <div className="flex gap-2">
+            <button type="submit" className="btn-primary btn-sm flex-1" disabled={ruleSaving}>
+              {ruleSaving ? <InlineSpinner /> : ruleForm.id ? <Pencil className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+              {ruleForm.id ? 'Simpan Perubahan' : 'Tambah Aturan'}
+            </button>
+            <button type="button" className="btn-secondary btn-sm" onClick={closeRuleForm} disabled={ruleSaving}>
+              Batal
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={deletingRule !== null}
+        onClose={() => {
+          if (!ruleDeleting) setDeletingRule(null);
+        }}
+        title="Hapus Aturan Shift"
+        description={deletingRule ? `${list.find((s) => s.id === deletingRule.shift_id)?.name ?? 'Shift'} • ${ruleSummary(deletingRule)}` : undefined}
+        size="sm"
+        busy={ruleDeleting}
+      >
+        <p className="text-sm text-slate-600">
+          Karyawan yang cocok akan kembali mengikuti aturan lain atau shift default.
+        </p>
+        {ruleError && <p className="error-text mt-2">{ruleError}</p>}
+        <div className="mt-4 flex gap-2">
+          <button
+            type="button"
+            className="btn-danger btn-sm flex-1"
+            onClick={() => void handleDeleteRule()}
+            disabled={ruleDeleting}
+          >
+            {ruleDeleting ? <InlineSpinner /> : <Trash2 className="h-4 w-4" />}
+            {ruleDeleting ? 'Menghapus...' : 'Hapus Aturan'}
+          </button>
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
+            onClick={() => setDeletingRule(null)}
+            disabled={ruleDeleting}
+          >
+            Batal
+          </button>
+        </div>
+      </Modal>
 
       <div className="card space-y-3">
         <div>

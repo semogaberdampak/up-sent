@@ -1,13 +1,15 @@
-import type { Attendance, Profile } from '@/types';
+import type { Attendance, AttendanceStatus, Profile } from '@/types';
 import { supabase, isSupabaseEnabled } from '@/lib/supabase';
-import { loadDb, type DemoDb } from '@/lib/demoStore';
+import { loadDb, saveDb, newId, type DemoDb } from '@/lib/demoStore';
 import { todayIso } from '@/lib/attendance';
-import { ATTENDANCE_COLUMNS, PAGE_SIZE } from './shared';
+import { pickOfficeForProfile, ATTENDANCE_COLUMNS, PAGE_SIZE } from './shared';
+import { resolveShiftForProfile } from '@/lib/shift';
 
 /* ---------------- REKAP HRD ---------------- */
 
 export interface RecapRow {
   id: string;
+  employee_id: string;
   employee_name: string;
   department_name: string;
   attendance_date: string;
@@ -87,6 +89,7 @@ export async function fetchRecap(
       const p = pmap.get(a.employee_id);
       return {
         id: a.id,
+        employee_id: a.employee_id,
         employee_name: p?.full_name ?? 'Karyawan',
         department_name: p?.department?.name ?? '-',
         attendance_date: a.attendance_date,
@@ -116,6 +119,7 @@ export async function fetchRecap(
       const p = db.profiles.find((x) => x.id === a.employee_id);
       return {
         id: a.id,
+        employee_id: a.employee_id,
         employee_name: p?.full_name ?? 'Karyawan',
         department_name: deptName(db, p?.department_id),
         attendance_date: a.attendance_date,
@@ -129,4 +133,112 @@ export async function fetchRecap(
         note: a.note
       };
     });
+}
+
+/* ---------------- CRUD REKAP (KHUSUS HRD) ---------------- */
+
+export interface RecapAttendanceInput {
+  id?: string;
+  employee_id: string;
+  attendance_date: string;
+  check_in_at: string | null;
+  check_out_at: string | null;
+  status: AttendanceStatus;
+  late_minutes: number;
+  early_leave_minutes: number;
+  note: string | null;
+}
+
+function validateRecapInput(input: RecapAttendanceInput): void {
+  if (!input.employee_id) throw new Error('Pilih karyawan.');
+  if (!input.attendance_date) throw new Error('Tanggal presensi wajib diisi.');
+  if (input.check_in_at && input.check_out_at && new Date(input.check_out_at) < new Date(input.check_in_at)) {
+    throw new Error('Jam pulang tidak boleh sebelum jam masuk.');
+  }
+  if (input.late_minutes < 0 || input.early_leave_minutes < 0) {
+    throw new Error('Menit terlambat/pulang cepat tidak boleh negatif.');
+  }
+}
+
+export async function saveRecapAttendance(input: RecapAttendanceInput): Promise<void> {
+  validateRecapInput(input);
+
+  if (isSupabaseEnabled && supabase) {
+    const { error } = await supabase.rpc('hrd_save_attendance', {
+      p_id: input.id ?? null,
+      p_employee_id: input.employee_id,
+      p_attendance_date: input.attendance_date,
+      p_check_in_at: input.check_in_at,
+      p_check_out_at: input.check_out_at,
+      p_status: input.status,
+      p_late_minutes: input.late_minutes,
+      p_early_leave_minutes: input.early_leave_minutes,
+      p_note: input.note
+    });
+    if (error) throw new Error(error.message);
+    return;
+  }
+
+  const db = loadDb();
+  const profile = db.profiles.find((p) => p.id === input.employee_id);
+  if (!profile) throw new Error('Karyawan tidak ditemukan.');
+  const office = pickOfficeForProfile(profile, db.officeLocations);
+  const shift = resolveShiftForProfile(profile, db.shifts, db.shiftRules ?? []);
+
+  const duplicate = db.attendances.some(
+    (a) =>
+      a.id !== input.id &&
+      a.employee_id === input.employee_id &&
+      a.attendance_date === input.attendance_date
+  );
+  if (duplicate) throw new Error('Presensi karyawan pada tanggal itu sudah ada.');
+
+  if (input.id) {
+    const idx = db.attendances.findIndex((a) => a.id === input.id);
+    if (idx < 0) throw new Error('Data presensi tidak ditemukan.');
+    db.attendances[idx] = {
+      ...db.attendances[idx],
+      employee_id: input.employee_id,
+      attendance_date: input.attendance_date,
+      check_in_at: input.check_in_at,
+      check_out_at: input.check_out_at,
+      status: input.status,
+      late_minutes: input.late_minutes,
+      early_leave_minutes: input.early_leave_minutes,
+      note: input.note
+    };
+    saveDb(db);
+    return;
+  }
+
+  const record: Attendance = {
+    id: newId('att'),
+    employee_id: input.employee_id,
+    shift_id: shift?.id ?? null,
+    office_location_id: office?.id ?? null,
+    attendance_date: input.attendance_date,
+    check_in_at: input.check_in_at,
+    check_out_at: input.check_out_at,
+    status: input.status,
+    check_in_geofence: 'dalam_radius',
+    late_minutes: input.late_minutes,
+    early_leave_minutes: input.early_leave_minutes,
+    is_mock_location: false,
+    note: input.note
+  };
+  db.attendances.push(record);
+  saveDb(db);
+}
+
+export async function deleteRecapAttendance(id: string): Promise<void> {
+  if (isSupabaseEnabled && supabase) {
+    const { error } = await supabase.rpc('hrd_delete_attendance', { p_id: id });
+    if (error) throw new Error(error.message);
+    return;
+  }
+  const db = loadDb();
+  const before = db.attendances.length;
+  db.attendances = db.attendances.filter((a) => a.id !== id);
+  if (db.attendances.length === before) throw new Error('Data presensi tidak ditemukan.');
+  saveDb(db);
 }
