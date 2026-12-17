@@ -3,7 +3,6 @@ import type {
   Attendance,
   AttendanceCorrection,
   BranchOperatingHour,
-  GeofenceStatus,
   Holiday,
   LeaveRequest,
   LeaveType,
@@ -18,16 +17,18 @@ import type {
   Shift
 } from '@/types';
 import { supabase, isSupabaseEnabled, SUPABASE_BUCKET } from '@/lib/supabase';
-import { loadDb, saveDb, getDemoUserId, setDemoUserId, newId, type DemoDb } from '@/lib/demoStore';
+import {
+  loadDb,
+  saveDb,
+  getDemoUserId,
+  setDemoUserId,
+  newId,
+  demoSubmitAttendance,
+  type DemoDb
+} from '@/lib/demoStore';
 import { compressImage, fileToDataUrl } from '@/lib/image';
 import type { GpsFix } from '@/lib/geolocation';
-import {
-  calcEarlyLeaveMinutes,
-  calcLateMinutes,
-  statusCheckIn,
-  statusCheckOut,
-  todayIso
-} from '@/lib/attendance';
+import { todayIso } from '@/lib/attendance';
 
 export const DEMO_MODE = !isSupabaseEnabled;
 
@@ -212,141 +213,50 @@ export interface AttendanceInput {
   profile: Profile;
   mode: 'check_in' | 'check_out';
   fix: GpsFix;
+  /** Jarak dari klien; hanya untuk tampilan. Server menghitung ulang jarak. */
   distance: number;
   office: OfficeLocation;
   shift: Shift;
+  branchHoursToday?: BranchOperatingHour | null;
   photo?: File | null;
 }
 
 export async function submitAttendance(input: AttendanceInput): Promise<Attendance> {
-  const { profile, mode, fix, distance, office, shift } = input;
-  const now = new Date();
-  const date = todayIso(now);
-  const geofence: GeofenceStatus = distance <= office.radius_meters ? 'dalam_radius' : 'luar_radius';
-
-  if (geofence === 'luar_radius' && !office.allow_outside) {
-    throw new Error('Anda berada di luar radius kantor. Presensi diblokir.');
-  }
-
-  const photoUrl = input.photo ? await uploadProof(input.photo, `attendance/${profile.id}/${date}`) : null;
+  const { profile, mode, fix, office, shift, branchHoursToday, photo } = input;
+  const date = todayIso();
+  const photoUrl = photo ? await uploadProof(photo, `attendance/${profile.id}/${date}`) : null;
 
   if (isSupabaseEnabled && supabase) {
-    const existingRes = await supabase
-      .from('attendances')
-      .select('*')
-      .eq('employee_id', profile.id)
-      .eq('attendance_date', date)
-      .maybeSingle();
-    if (existingRes.error) throw new Error(existingRes.error.message);
-    const existing = existingRes.data as Attendance | null;
-
-    if (mode === 'check_in') {
-      if (existing?.check_in_at) throw new Error('Anda sudah presensi masuk hari ini.');
-      const lateMinutes = calcLateMinutes(now, shift);
-      const status = geofence === 'luar_radius' ? 'dinas_luar' : statusCheckIn(lateMinutes);
-      const payload = {
-        employee_id: profile.id,
-        shift_id: shift.id,
-        office_location_id: office.id,
-        attendance_date: date,
-        check_in_at: now.toISOString(),
-        check_in_lat: fix.latitude,
-        check_in_lon: fix.longitude,
-        check_in_accuracy: fix.accuracy,
-        check_in_distance_m: distance,
-        check_in_photo: photoUrl,
-        status,
-        check_in_geofence: geofence,
-        late_minutes: status === 'dinas_luar' ? 0 : lateMinutes,
-        is_mock_location: fix.isMock
-      };
-      const { data, error } = await supabase
-        .from('attendances')
-        .upsert(payload, { onConflict: 'employee_id,attendance_date' })
-        .select('*')
-        .single();
-      if (error) throw new Error(error.message);
-      return data as Attendance;
-    }
-
-    if (!existing?.check_in_at) throw new Error('Belum ada presensi masuk hari ini.');
-    if (existing.check_out_at) throw new Error('Anda sudah presensi pulang hari ini.');
-    const earlyMinutes = calcEarlyLeaveMinutes(now, shift);
-    const status =
-      existing.status === 'dinas_luar' ? 'dinas_luar' : statusCheckOut(earlyMinutes, existing.status);
-    const { data, error } = await supabase
-      .from('attendances')
-      .update({
-        check_out_at: now.toISOString(),
-        check_out_lat: fix.latitude,
-        check_out_lon: fix.longitude,
-        check_out_accuracy: fix.accuracy,
-        check_out_distance_m: distance,
-        check_out_photo: photoUrl,
-        check_out_geofence: geofence,
-        status,
-        early_leave_minutes: status === 'dinas_luar' ? 0 : earlyMinutes
-      })
-      .eq('id', existing.id)
-      .select('*')
-      .single();
+    // Waktu, jarak, geofence, dan status ditentukan server lewat RPC.
+    const { data, error } =
+      mode === 'check_in'
+        ? await supabase.rpc('check_in', {
+            p_lat: fix.latitude,
+            p_lon: fix.longitude,
+            p_accuracy: fix.accuracy,
+            p_is_mock: fix.isMock,
+            p_photo: photoUrl
+          })
+        : await supabase.rpc('check_out', {
+            p_lat: fix.latitude,
+            p_lon: fix.longitude,
+            p_accuracy: fix.accuracy,
+            p_photo: photoUrl
+          });
     if (error) throw new Error(error.message);
     return data as Attendance;
   }
 
-  // ---- mode demo ----
-  const db = loadDb();
-  const idx = db.attendances.findIndex((a) => a.employee_id === profile.id && a.attendance_date === date);
-  const existing = idx >= 0 ? db.attendances[idx] : null;
-
-  if (mode === 'check_in') {
-    if (existing?.check_in_at) throw new Error('Anda sudah presensi masuk hari ini.');
-    const lateMinutes = calcLateMinutes(now, shift);
-    const status = geofence === 'luar_radius' ? 'dinas_luar' : statusCheckIn(lateMinutes);
-    const record: Attendance = {
-      id: existing?.id ?? newId('att'),
-      employee_id: profile.id,
-      shift_id: shift.id,
-      office_location_id: office.id,
-      attendance_date: date,
-      check_in_at: now.toISOString(),
-      check_in_lat: fix.latitude,
-      check_in_lon: fix.longitude,
-      check_in_accuracy: fix.accuracy,
-      check_in_distance_m: distance,
-      check_in_photo: photoUrl,
-      status,
-      check_in_geofence: geofence,
-      late_minutes: status === 'dinas_luar' ? 0 : lateMinutes,
-      early_leave_minutes: 0,
-      is_mock_location: fix.isMock
-    };
-    if (idx >= 0) db.attendances[idx] = { ...existing, ...record };
-    else db.attendances.push(record);
-    saveDb(db);
-    return record;
-  }
-
-  if (!existing?.check_in_at) throw new Error('Belum ada presensi masuk hari ini.');
-  if (existing.check_out_at) throw new Error('Anda sudah presensi pulang hari ini.');
-  const earlyMinutes = calcEarlyLeaveMinutes(now, shift);
-  const status =
-    existing.status === 'dinas_luar' ? 'dinas_luar' : statusCheckOut(earlyMinutes, existing.status);
-  const updated: Attendance = {
-    ...existing,
-    check_out_at: now.toISOString(),
-    check_out_lat: fix.latitude,
-    check_out_lon: fix.longitude,
-    check_out_accuracy: fix.accuracy,
-    check_out_distance_m: distance,
-    check_out_photo: photoUrl,
-    check_out_geofence: geofence,
-    status,
-    early_leave_minutes: status === 'dinas_luar' ? 0 : earlyMinutes
-  };
-  db.attendances[idx] = updated;
-  saveDb(db);
-  return updated;
+  // ---- mode demo: logika yang sama ada di demoStore ----
+  return demoSubmitAttendance({
+    profile,
+    office,
+    shift,
+    branchHoursToday: branchHoursToday ?? null,
+    fix,
+    mode,
+    photoUrl
+  });
 }
 
 /* ---------------- PENGAJUAN ---------------- */

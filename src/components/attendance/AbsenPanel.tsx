@@ -164,6 +164,7 @@ export function AbsenPanel({ profile, office, shift, branchHoursToday, attendanc
         distance,
         office,
         shift: effectiveShift,
+        branchHoursToday,
         photo: includeSelfie ? photoFile : null
       });
       onUpdated(updated);

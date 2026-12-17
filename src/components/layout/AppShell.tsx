@@ -1,4 +1,5 @@
-import { Outlet } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
 import { ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { BottomNav } from '@/components/layout/BottomNav';
@@ -8,10 +9,16 @@ const ROLE_LABEL = { employee: 'Karyawan', kabag: 'Kepala Bagian', hrd: 'HRD / A
 
 export function AppShell() {
   const { profile } = useAuth();
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+
   if (!profile) return null;
 
   return (
-    <div className="min-h-screen bg-slate-100">
+    <div className="min-h-dvh bg-slate-100">
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-md items-center justify-between px-4 py-3">
           <div className="flex items-center gap-2">
@@ -32,7 +39,10 @@ export function AppShell() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-md px-4 pb-28 pt-4">
+      <main
+        className="mx-auto max-w-md px-4 pt-4"
+        style={{ paddingBottom: 'calc(64px + env(safe-area-inset-bottom))' }}
+      >
         <Outlet />
       </main>
 

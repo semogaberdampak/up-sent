@@ -4,6 +4,7 @@ import type {
   AttendanceCorrection,
   BranchOperatingHour,
   Department,
+  GeofenceStatus,
   Holiday,
   LeaveRequest,
   OfficeLocation,
@@ -11,7 +12,15 @@ import type {
   Profile,
   Shift
 } from '@/types';
-import { todayIso } from '@/lib/attendance';
+import {
+  calcEarlyLeaveMinutes,
+  calcLateMinutes,
+  statusCheckIn,
+  statusCheckOut,
+  todayIso
+} from '@/lib/attendance';
+import { haversineDistanceMeters } from '@/lib/haversine';
+import type { GpsFix } from '@/lib/geolocation';
 
 export interface DemoDb {
   departments: Department[];
@@ -374,4 +383,109 @@ export function getDemoUserId(): string | null {
 export function setDemoUserId(id: string | null): void {
   if (id) localStorage.setItem(USER_KEY, id);
   else localStorage.removeItem(USER_KEY);
+}
+
+/* ---------------- PRESENSI (MODE DEMO) ----------------
+ * Meniru RPC server check_in / check_out di
+ * supabase/migration_server_side_attendance.sql: jarak, geofence,
+ * jam operasional cabang, keterlambatan/pulang cepat, dan status dihitung
+ * di sini, bukan di komponen. Mode demo memakai jam perangkat karena tidak
+ * ada server.
+ */
+
+export interface DemoAttendanceInput {
+  profile: Profile;
+  office: OfficeLocation;
+  shift: Shift;
+  branchHoursToday: BranchOperatingHour | null;
+  fix: GpsFix;
+  mode: 'check_in' | 'check_out';
+  photoUrl: string | null;
+}
+
+export function demoSubmitAttendance(input: DemoAttendanceInput): Attendance {
+  const { profile, office, shift, branchHoursToday, fix, mode, photoUrl } = input;
+  const db = loadDb();
+  const now = new Date();
+  const date = todayIso(now);
+
+  // Jam operasional cabang menimpa jam shift; cabang tutup = tolak.
+  const branchClosed = office.category === 'cabang' && branchHoursToday?.is_closed === true;
+  if (branchClosed) throw new Error('Cabang tutup hari ini.');
+  const branchSchedule =
+    office.category === 'cabang' &&
+    branchHoursToday &&
+    !branchHoursToday.is_closed &&
+    branchHoursToday.open_time &&
+    branchHoursToday.close_time
+      ? { ...shift, start_time: branchHoursToday.open_time, end_time: branchHoursToday.close_time }
+      : shift;
+
+  const distance = haversineDistanceMeters(
+    fix.latitude,
+    fix.longitude,
+    office.latitude,
+    office.longitude
+  );
+  const geofence: GeofenceStatus = distance <= office.radius_meters ? 'dalam_radius' : 'luar_radius';
+  if (geofence === 'luar_radius' && !office.allow_outside) {
+    throw new Error('Anda berada di luar radius kantor. Presensi diblokir.');
+  }
+
+  const idx = db.attendances.findIndex(
+    (a) => a.employee_id === profile.id && a.attendance_date === date
+  );
+  const existing = idx >= 0 ? db.attendances[idx] : null;
+
+  if (mode === 'check_in') {
+    if (existing?.check_in_at) throw new Error('Anda sudah presensi masuk hari ini.');
+    const lateMinutes = geofence === 'luar_radius' ? 0 : calcLateMinutes(now, branchSchedule);
+    const status = statusCheckIn(lateMinutes);
+    const record: Attendance = {
+      id: existing?.id ?? newId('att'),
+      employee_id: profile.id,
+      shift_id: shift.id,
+      office_location_id: office.id,
+      attendance_date: date,
+      check_in_at: now.toISOString(),
+      check_in_lat: fix.latitude,
+      check_in_lon: fix.longitude,
+      check_in_accuracy: fix.accuracy,
+      check_in_distance_m: distance,
+      check_in_photo: photoUrl,
+      status: geofence === 'luar_radius' ? 'dinas_luar' : status,
+      check_in_geofence: geofence,
+      late_minutes: geofence === 'luar_radius' ? 0 : lateMinutes,
+      early_leave_minutes: 0,
+      is_mock_location: fix.isMock
+    };
+    if (existing) db.attendances[idx] = { ...existing, ...record };
+    else db.attendances.push(record);
+    saveDb(db);
+    return record;
+  }
+
+  if (!existing?.check_in_at) throw new Error('Belum ada presensi masuk hari ini.');
+  if (existing.check_out_at) throw new Error('Anda sudah presensi pulang hari ini.');
+  const earlyMinutes =
+    existing.status === 'dinas_luar' ? 0 : calcEarlyLeaveMinutes(now, branchSchedule);
+  const status =
+    existing.status === 'dinas_luar'
+      ? 'dinas_luar'
+      : statusCheckOut(earlyMinutes, existing.status);
+  const updated: Attendance = {
+    ...existing,
+    check_out_at: now.toISOString(),
+    check_out_lat: fix.latitude,
+    check_out_lon: fix.longitude,
+    check_out_accuracy: fix.accuracy,
+    check_out_distance_m: distance,
+    check_out_photo: photoUrl,
+    check_out_geofence: geofence,
+    status,
+    early_leave_minutes: earlyMinutes
+  };
+  db.attendances[idx] = updated;
+  saveDb(db);
+  return updated;
 }

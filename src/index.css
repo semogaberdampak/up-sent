@@ -51,6 +51,7 @@
   html {
     -webkit-tap-highlight-color: transparent;
     background-color: rgb(var(--c-slate-100));
+    overscroll-behavior-y: none;
   }
   body {
     @apply bg-slate-100 text-slate-900 antialiased;
