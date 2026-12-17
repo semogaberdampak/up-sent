@@ -334,7 +334,7 @@ begin
       ('2026-01-05 08:16:00+07'::timestamptz, '08:00'::time, 15, 1),
       ('2026-01-05 07:59:00+07'::timestamptz, '08:00'::time, 15, 0),
       ('2026-01-05 17:00:00+07'::timestamptz, '08:00'::time, 0, 540),
-      ('2026-01-05 01:16:00+00'::timestamptz, '08:00'::time, 0, 1) -- 08:16 WIB
+      ('2026-01-05 01:16:00+00'::timestamptz, '08:00'::time, 0, 16) -- 08:16 WIB, toleransi 0
     ) as t(at, start_time, tolerance, expected)
   loop
     v_late := public.calc_late_minutes(c.at, c.start_time, c.tolerance);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, FileSpreadsheet, RefreshCw } from 'lucide-react';
-import { fetchRecap, listDepartments, type RecapRow } from '@/lib/api';
+import { fetchRecap, listDepartments, PAGE_SIZE, type RecapRow } from '@/lib/api';
 import { downloadFile, toCsv } from '@/lib/csv';
 import { formatDistance } from '@/lib/haversine';
 import { formatTime, STATUS_CLASS, STATUS_LABEL } from '@/lib/attendance';
@@ -22,6 +22,9 @@ export function RecapSection() {
   const [rows, setRows] = useState<RecapRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   useEffect(() => {
     listDepartments().then(setDepartments).catch(() => undefined);
@@ -31,13 +34,32 @@ export function RecapSection() {
     setLoading(true);
     setError('');
     try {
-      setRows(await fetchRecap(month, departmentId || undefined));
+      const data = await fetchRecap(month, departmentId || undefined, 0, PAGE_SIZE);
+      setRows(data);
+      setPage(0);
+      setHasMore(data.length === PAGE_SIZE);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memuat rekap.');
     } finally {
       setLoading(false);
     }
   }, [month, departmentId]);
+
+  const loadMore = useCallback(async () => {
+    setLoadingMore(true);
+    setError('');
+    try {
+      const nextPage = page + 1;
+      const data = await fetchRecap(month, departmentId || undefined, nextPage, PAGE_SIZE);
+      setRows((prev) => [...prev, ...data]);
+      setPage(nextPage);
+      setHasMore(data.length === PAGE_SIZE);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memuat rekap.');
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [month, departmentId, page]);
 
   useEffect(() => {
     void load();
@@ -53,7 +75,20 @@ export function RecapSection() {
     };
   }, [rows]);
 
-  const exportCsv = () => {
+  // Ekspor selalu mengambil seluruh data bulan terpilih, bukan hanya baris yang sudah dimuat.
+  const loadAllRows = async (): Promise<RecapRow[] | null> => {
+    setError('');
+    try {
+      return await fetchRecap(month, departmentId || undefined, 0, 10000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memuat seluruh rekap untuk ekspor.');
+      return null;
+    }
+  };
+
+  const exportCsv = async () => {
+    const allRows = await loadAllRows();
+    if (!allRows) return;
     const header = [
       'Tanggal',
       'Nama',
@@ -66,7 +101,7 @@ export function RecapSection() {
       'Jarak Masuk (m)',
       'Lokasi Palsu'
     ];
-    const body = rows.map((r) => [
+    const body = allRows.map((r) => [
       r.attendance_date,
       r.employee_name,
       r.department_name,
@@ -81,7 +116,9 @@ export function RecapSection() {
     downloadFile(`rekap-presensi-${month}.csv`, toCsv([header, ...body]), 'text/csv;charset=utf-8');
   };
 
-  const exportExcel = () => {
+  const exportExcel = async () => {
+    const allRows = await loadAllRows();
+    if (!allRows) return;
     const header = [
       'Tanggal',
       'Nama',
@@ -94,7 +131,7 @@ export function RecapSection() {
       'Jarak Masuk (m)',
       'Lokasi Palsu'
     ];
-    const body = rows.map((r) => [
+    const body = allRows.map((r) => [
       r.attendance_date,
       r.employee_name,
       r.department_name,
@@ -142,10 +179,10 @@ export function RecapSection() {
           <button type="button" className="btn-secondary btn-sm flex-1" onClick={() => void load()} disabled={loading}>
             {loading ? <InlineSpinner /> : <RefreshCw className="h-4 w-4" />} Muat
           </button>
-          <button type="button" className="btn-primary btn-sm flex-1" onClick={exportCsv} disabled={rows.length === 0}>
+          <button type="button" className="btn-primary btn-sm flex-1" onClick={() => void exportCsv()} disabled={rows.length === 0}>
             <Download className="h-4 w-4" /> CSV
           </button>
-          <button type="button" className="btn-primary btn-sm flex-1" onClick={exportExcel} disabled={rows.length === 0}>
+          <button type="button" className="btn-primary btn-sm flex-1" onClick={() => void exportExcel()} disabled={rows.length === 0}>
             <FileSpreadsheet className="h-4 w-4" /> Excel
           </button>
         </div>
@@ -204,6 +241,17 @@ export function RecapSection() {
               </div>
             </div>
           ))}
+          {hasMore && (
+            <button
+              type="button"
+              className="btn-secondary btn-sm w-full"
+              disabled={loadingMore}
+              onClick={() => void loadMore()}
+            >
+              {loadingMore ? <InlineSpinner /> : null}
+              {loadingMore ? 'Memuat...' : 'Muat lebih banyak'}
+            </button>
+          )}
         </div>
       )}
     </div>

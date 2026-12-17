@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, ClipboardCheck, Paperclip, Users, XCircle } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchApprovalRequests, reviewRequest } from '@/lib/api';
-import type { RequestWithEmployee } from '@/types';
+import type { RequestWithEmployee, ReviewPayload } from '@/types';
 import { CardSkeleton, InlineSpinner } from '@/components/ui/Spinner';
 import { RequestStatusBadge } from '@/components/ui/StatusBadge';
 import { TeamSection } from '@/components/approval/TeamSection';
@@ -11,31 +12,27 @@ type Tab = 'approval' | 'team';
 
 export default function ApprovalPage() {
   const { profile } = useAuth();
+  const queryClient = useQueryClient();
   const [tab, setTab] = useState<Tab>('approval');
-  const [items, setItems] = useState<RequestWithEmployee[]>([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
 
-  const load = useCallback(async () => {
-    if (!profile || profile.role === 'employee') return;
-    setLoading(true);
-    setError('');
-    try {
-      setItems(await fetchApprovalRequests(profile));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat pengajuan.');
-    } finally {
-      setLoading(false);
+  const itemsQuery = useQuery({
+    queryKey: ['approval-requests', profile?.id],
+    queryFn: () => fetchApprovalRequests(profile!),
+    enabled: !!profile && profile.role !== 'employee'
+  });
+  const reviewMutation = useMutation({
+    mutationFn: (payload: ReviewPayload) => reviewRequest(payload, profile!),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['approval-requests'] });
+      void queryClient.invalidateQueries({ queryKey: ['home'] });
+      void queryClient.invalidateQueries({ queryKey: ['my-requests'] });
     }
-  }, [profile]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  });
 
   if (!profile) return null;
 
@@ -45,13 +42,22 @@ export default function ApprovalPage() {
     );
   }
 
+  const items = itemsQuery.data ?? [];
+  const loading = itemsQuery.isPending;
+  const queryError = itemsQuery.error
+    ? itemsQuery.error instanceof Error
+      ? itemsQuery.error.message
+      : 'Gagal memuat pengajuan.'
+    : '';
+  const shownError = error || queryError;
+
   const act = async (item: RequestWithEmployee, action: 'approve' | 'reject', reason?: string) => {
     const key = `${item.kind}-${item.id}`;
     setBusyId(key);
     setError('');
     setSuccess('');
     try {
-      await reviewRequest({ kind: item.kind, id: item.id, action, reason }, profile);
+      await reviewMutation.mutateAsync({ kind: item.kind, id: item.id, action, reason });
       setSuccess(
         action === 'approve'
           ? profile.role === 'kabag'
@@ -61,7 +67,6 @@ export default function ApprovalPage() {
       );
       setRejectingId(null);
       setRejectReason('');
-      await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memproses pengajuan.');
     } finally {
@@ -122,7 +127,7 @@ export default function ApprovalPage() {
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> {success}
             </p>
           )}
-          {error && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+          {shownError && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{shownError}</p>}
 
           {loading ? (
             <>

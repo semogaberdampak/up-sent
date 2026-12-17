@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, FileImage, Send } from 'lucide-react';
 import type { LeaveType, Profile } from '@/types';
 import { createLeaveRequest, LEAVE_LABELS } from '@/lib/api';
@@ -15,10 +16,18 @@ export function IzinForm({ profile }: { profile: Profile }) {
   const [halfDay, setHalfDay] = useState(false);
   const [reason, setReason] = useState('');
   const [file, setFile] = useState<File | null>(null);
-  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: createLeaveRequest,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['my-requests'] });
+      void queryClient.invalidateQueries({ queryKey: ['approval-requests'] });
+    }
+  });
+  const submitting = mutation.isPending;
 
   const isRange = leaveType === 'izin_keperluan';
 
@@ -38,9 +47,8 @@ export function IzinForm({ profile }: { profile: Profile }) {
       return;
     }
     setError('');
-    setSubmitting(true);
     try {
-      await createLeaveRequest({
+      await mutation.mutateAsync({
         employee_id: profile.id,
         leave_type: leaveType,
         start_date: startDate,
@@ -56,8 +64,6 @@ export function IzinForm({ profile }: { profile: Profile }) {
       if (fileRef.current) fileRef.current.value = '';
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mengirim pengajuan.');
-    } finally {
-      setSubmitting(false);
     }
   };
 

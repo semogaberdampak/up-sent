@@ -34,6 +34,8 @@ export default defineConfig({
             handler: 'NetworkFirst',
             options: {
               cacheName: 'supabase-cache',
+              // Jangan biarkan permintaan menggantung saat sinyal lemah.
+              networkTimeoutSeconds: 3,
               expiration: { maxEntries: 50, maxAgeSeconds: 60 * 60 * 24 }
             }
           }

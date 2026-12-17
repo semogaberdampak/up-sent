@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, FileImage, Wrench } from 'lucide-react';
 import type { Profile } from '@/types';
 import { createCorrectionRequest } from '@/lib/api';
@@ -11,10 +12,18 @@ export function CorrectionForm({ profile }: { profile: Profile }) {
   const [correctedTime, setCorrectedTime] = useState('08:00');
   const [reason, setReason] = useState('');
   const [file, setFile] = useState<File | null>(null);
-  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: createCorrectionRequest,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['my-requests'] });
+      void queryClient.invalidateQueries({ queryKey: ['approval-requests'] });
+    }
+  });
+  const submitting = mutation.isPending;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -32,9 +41,8 @@ export function CorrectionForm({ profile }: { profile: Profile }) {
       return;
     }
     setError('');
-    setSubmitting(true);
     try {
-      await createCorrectionRequest({
+      await mutation.mutateAsync({
         employee_id: profile.id,
         correction_type: correctionType,
         correction_date: correctionDate,
@@ -48,8 +56,6 @@ export function CorrectionForm({ profile }: { profile: Profile }) {
       if (fileRef.current) fileRef.current.value = '';
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mengirim koreksi.');
-    } finally {
-      setSubmitting(false);
     }
   };
 

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, ChevronRight, Clock3, Megaphone, PartyPopper, ClipboardCheck } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchApprovalRequests, fetchHomeData, type HomeData } from '@/lib/api';
@@ -17,35 +18,30 @@ function greeting(hour: number): string {
 
 export default function DashboardPage() {
   const { profile } = useAuth();
-  const [data, setData] = useState<HomeData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [pendingCount, setPendingCount] = useState<number | null>(null);
+  const queryClient = useQueryClient();
 
-  const load = useCallback(async () => {
-    if (!profile) return;
-    setLoading(true);
-    setError('');
-    try {
-      const home = await fetchHomeData(profile);
-      setData(home);
-      if (profile.role !== 'employee') {
-        const pending = await fetchApprovalRequests(profile);
-        setPendingCount(pending.length);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat data.');
-    } finally {
-      setLoading(false);
-    }
-  }, [profile]);
+  const homeQuery = useQuery({
+    queryKey: ['home', profile?.id],
+    queryFn: () => fetchHomeData(profile!),
+    enabled: !!profile
+  });
+  const pendingQuery = useQuery({
+    queryKey: ['approval-requests', profile?.id],
+    queryFn: () => fetchApprovalRequests(profile!),
+    enabled: !!profile && profile.role !== 'employee'
+  });
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const data = homeQuery.data ?? null;
+  const loading = homeQuery.isPending;
+  const error = homeQuery.error
+    ? homeQuery.error instanceof Error
+      ? homeQuery.error.message
+      : 'Gagal memuat data.'
+    : '';
+  const pendingCount = profile?.role !== 'employee' && pendingQuery.data ? pendingQuery.data.length : null;
 
   const handleAttendanceUpdated = (updated: Attendance) => {
-    setData((prev) => {
+    queryClient.setQueryData<HomeData>(['home', profile?.id], (prev) => {
       if (!prev) return prev;
       const others = prev.attendances.filter((a) => a.id !== updated.id);
       return {
@@ -54,6 +50,7 @@ export default function DashboardPage() {
         attendances: [updated, ...others].sort((a, b) => b.attendance_date.localeCompare(a.attendance_date))
       };
     });
+    void queryClient.invalidateQueries({ queryKey: ['my-attendances', profile?.id] });
   };
 
   const stats = useMemo(() => {
@@ -118,7 +115,7 @@ export default function DashboardPage() {
       {error && (
         <div className="card border-red-200 bg-red-50">
           <p className="text-sm text-red-700">{error}</p>
-          <button type="button" className="btn-secondary btn-sm mt-3" onClick={() => void load()}>
+          <button type="button" className="btn-secondary btn-sm mt-3" onClick={() => void homeQuery.refetch()}>
             Coba lagi
           </button>
         </div>

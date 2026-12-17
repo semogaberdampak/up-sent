@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   Camera,
@@ -32,6 +33,7 @@ function formatClock(d: Date): string {
 }
 
 export function AbsenPanel({ profile, office, shift, branchHoursToday, attendance, onUpdated }: Props) {
+  const queryClient = useQueryClient();
   const [now, setNow] = useState(new Date());
   const [locating, setLocating] = useState(false);
   const [fix, setFix] = useState<GpsFix | null>(null);
@@ -168,6 +170,8 @@ export function AbsenPanel({ profile, office, shift, branchHoursToday, attendanc
         photo: includeSelfie ? photoFile : null
       });
       onUpdated(updated);
+      void queryClient.invalidateQueries({ queryKey: ['team-today'] });
+      void queryClient.invalidateQueries({ queryKey: ['approval-requests'] });
       setSuccessMsg(
         mode === 'check_in'
           ? `Presensi masuk berhasil. Status: ${updated.status === 'terlambat' ? `Terlambat ${updated.late_minutes} menit` : updated.status === 'dinas_luar' ? 'Dinas Luar' : 'Hadir Tepat Waktu'}.`

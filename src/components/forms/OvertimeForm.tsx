@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Clock3, Send } from 'lucide-react';
 import type { Profile } from '@/types';
 import { calcOvertimeMinutes, createOvertimeRequest } from '@/lib/api';
@@ -10,9 +11,17 @@ export function OvertimeForm({ profile }: { profile: Profile }) {
   const [startTime, setStartTime] = useState('17:00');
   const [endTime, setEndTime] = useState('19:00');
   const [description, setDescription] = useState('');
-  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: createOvertimeRequest,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['my-requests'] });
+      void queryClient.invalidateQueries({ queryKey: ['approval-requests'] });
+    }
+  });
+  const submitting = mutation.isPending;
 
   const duration = useMemo(() => calcOvertimeMinutes(startTime, endTime), [startTime, endTime]);
   const hours = Math.floor(duration / 60);
@@ -38,9 +47,8 @@ export function OvertimeForm({ profile }: { profile: Profile }) {
       return;
     }
     setError('');
-    setSubmitting(true);
     try {
-      await createOvertimeRequest({
+      await mutation.mutateAsync({
         employee_id: profile.id,
         work_date: workDate,
         start_time: startTime,
@@ -51,8 +59,6 @@ export function OvertimeForm({ profile }: { profile: Profile }) {
       setDescription('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mengirim permintaan lembur.');
-    } finally {
-      setSubmitting(false);
     }
   };
 

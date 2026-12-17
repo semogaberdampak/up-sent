@@ -1,30 +1,24 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { RefreshCw, Users } from 'lucide-react';
 import type { Profile } from '@/types';
-import { fetchTeamToday, type TeamMemberStatus } from '@/lib/api';
+import { fetchTeamToday } from '@/lib/api';
 import { formatTime, STATUS_CLASS, STATUS_LABEL } from '@/lib/attendance';
 import { CardSkeleton, InlineSpinner } from '@/components/ui/Spinner';
 
 export function TeamSection({ profile }: { profile: Profile }) {
-  const [rows, setRows] = useState<TeamMemberStatus[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const teamQuery = useQuery({
+    queryKey: ['team-today', profile.id],
+    queryFn: () => fetchTeamToday(profile)
+  });
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      setRows(await fetchTeamToday(profile));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat kehadiran tim.');
-    } finally {
-      setLoading(false);
-    }
-  }, [profile]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const rows = teamQuery.data ?? [];
+  const loading = teamQuery.isPending;
+  const error = teamQuery.error
+    ? teamQuery.error instanceof Error
+      ? teamQuery.error.message
+      : 'Gagal memuat kehadiran tim.'
+    : '';
+  const refreshing = teamQuery.isFetching && !teamQuery.isPending;
 
   const present = rows.filter((r) => r.attendance?.check_in_at).length;
 
@@ -44,12 +38,12 @@ export function TeamSection({ profile }: { profile: Profile }) {
         </div>
         <button
           type="button"
-          onClick={() => void load()}
-          disabled={loading}
+          onClick={() => void teamQuery.refetch()}
+          disabled={loading || refreshing}
           className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition-all duration-150 active:scale-95 disabled:opacity-50"
           aria-label="Muat ulang kehadiran tim"
         >
-          {loading ? <InlineSpinner /> : <RefreshCw className="h-4 w-4" />}
+          {loading || refreshing ? <InlineSpinner /> : <RefreshCw className="h-4 w-4" />}
         </button>
       </div>
 

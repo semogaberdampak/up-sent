@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { AlertTriangle, CalendarDays, FileText } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchHomeData, fetchMyRequests, type HomeData } from '@/lib/api';
+import { fetchMyAttendances, fetchMyRequests, PAGE_SIZE } from '@/lib/api';
 import { formatDistance } from '@/lib/haversine';
 import { formatTime, STATUS_CLASS, STATUS_LABEL } from '@/lib/attendance';
-import type { RequestWithEmployee } from '@/types';
-import { CardSkeleton } from '@/components/ui/Spinner';
+import { CardSkeleton, InlineSpinner } from '@/components/ui/Spinner';
 import { RequestStatusBadge } from '@/components/ui/StatusBadge';
 
 type Tab = 'presensi' | 'pengajuan';
@@ -19,36 +19,32 @@ function formatDateTime(iso: string): string {
 export default function RiwayatPage() {
   const { profile } = useAuth();
   const [tab, setTab] = useState<Tab>('presensi');
-  const [home, setHome] = useState<HomeData | null>(null);
-  const [requests, setRequests] = useState<RequestWithEmployee[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (!profile) return;
-    let active = true;
-    (async () => {
-      setLoading(true);
-      setError('');
-      try {
-        const [h, r] = await Promise.all([fetchHomeData(profile), fetchMyRequests(profile)]);
-        if (!active) return;
-        setHome(h);
-        setRequests(r);
-      } catch (err) {
-        if (active) setError(err instanceof Error ? err.message : 'Gagal memuat riwayat.');
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
-    return () => {
-      active = false;
-    };
-  }, [profile]);
+  const requestsQuery = useQuery({
+    queryKey: ['my-requests', profile?.id],
+    queryFn: () => fetchMyRequests(profile!),
+    enabled: !!profile
+  });
+
+  const attendancesQuery = useInfiniteQuery({
+    queryKey: ['my-attendances', profile?.id],
+    queryFn: ({ pageParam }) => fetchMyAttendances(profile!.id, pageParam, PAGE_SIZE),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, allPages) => (lastPage.length === PAGE_SIZE ? allPages.length : undefined),
+    enabled: !!profile
+  });
 
   if (!profile) return null;
 
-  const attendances = home?.attendances ?? [];
+  const attendances = attendancesQuery.data?.pages.flat() ?? [];
+  const requests = requestsQuery.data ?? [];
+  const loading = attendancesQuery.isPending || requestsQuery.isPending;
+  const queryError = attendancesQuery.error ?? requestsQuery.error;
+  const error = queryError
+    ? queryError instanceof Error
+      ? queryError.message
+      : 'Gagal memuat riwayat.'
+    : '';
 
   return (
     <div className="space-y-4">
@@ -122,6 +118,17 @@ export default function RiwayatPage() {
                 </div>
               </div>
             ))}
+            {attendancesQuery.hasNextPage && (
+              <button
+                type="button"
+                className="btn-secondary btn-sm w-full"
+                disabled={attendancesQuery.isFetchingNextPage}
+                onClick={() => void attendancesQuery.fetchNextPage()}
+              >
+                {attendancesQuery.isFetchingNextPage ? <InlineSpinner /> : null}
+                {attendancesQuery.isFetchingNextPage ? 'Memuat...' : 'Muat lebih banyak'}
+              </button>
+            )}
           </div>
         )
       ) : requests.length === 0 ? (

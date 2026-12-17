@@ -2,6 +2,17 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import type { Profile } from '@/types';
 import { fetchCurrentProfile, signInDemo, signInWithEmail, signOut } from '@/lib/api';
 import { isSupabaseEnabled, supabase } from '@/lib/supabase';
+import { queryClient } from '@/lib/queryClient';
+
+/** Hapus cache data Supabase di service worker agar data pengguna lama tidak tersisa. */
+async function clearSupabaseCache(): Promise<void> {
+  if (typeof caches === 'undefined') return;
+  try {
+    await caches.delete('supabase-cache');
+  } catch {
+    // abaikan: cache mungkin tidak ada
+  }
+}
 
 interface AuthContextValue {
   profile: Profile | null;
@@ -52,6 +63,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     await signOut();
+    await clearSupabaseCache();
+    queryClient.clear();
     setProfile(null);
   }, []);
 

@@ -3,9 +3,10 @@ import { Pencil, Plus, UserRound, X } from 'lucide-react';
 import type { OfficeLocation, Profile, Role } from '@/types';
 import {
   DEMO_MODE,
+  PAGE_SIZE,
   createEmployee,
   listDepartments,
-  listEmployees,
+  listEmployeesPage,
   listOfficeLocations,
   updateEmployee,
   type EmployeeCreate
@@ -41,17 +42,22 @@ export function EmployeeSection() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
       const [emps, depts, locs] = await Promise.all([
-        listEmployees(),
+        listEmployeesPage(0, PAGE_SIZE),
         listDepartments(),
         listOfficeLocations()
       ]);
       setEmployees(emps);
+      setPage(0);
+      setHasMore(emps.length === PAGE_SIZE);
       setDepartments(depts);
       setOffices(locs);
     } catch (err) {
@@ -60,6 +66,22 @@ export function EmployeeSection() {
       setLoading(false);
     }
   }, []);
+
+  const loadMore = useCallback(async () => {
+    setLoadingMore(true);
+    setError('');
+    try {
+      const nextPage = page + 1;
+      const emps = await listEmployeesPage(nextPage, PAGE_SIZE);
+      setEmployees((prev) => [...prev, ...emps]);
+      setPage(nextPage);
+      setHasMore(emps.length === PAGE_SIZE);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memuat data karyawan.');
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [page]);
 
   useEffect(() => {
     void load();
@@ -446,6 +468,17 @@ export function EmployeeSection() {
               </div>
             );
           })}
+          {hasMore && (
+            <button
+              type="button"
+              className="btn-secondary btn-sm w-full"
+              disabled={loadingMore}
+              onClick={() => void loadMore()}
+            >
+              {loadingMore ? <InlineSpinner /> : null}
+              {loadingMore ? 'Memuat...' : 'Muat lebih banyak'}
+            </button>
+          )}
         </div>
       )}
     </div>
